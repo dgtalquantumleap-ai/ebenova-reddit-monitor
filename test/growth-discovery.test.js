@@ -85,3 +85,33 @@ test('discovered evidence produces a credited problem-led pack without changing 
   const reloaded=await (await createGrowthStore(path,{now:()=>now})).read()
   assert.equal(reloaded.packs[pack.id].drafts.length,3);assert.equal(reloaded.attempts,1);assert.equal(reloaded.discovery.attempts,1)
 })
+
+test('research-only selection fails before reserving AI budget or calling a provider',async()=>{
+  const items=normalizeSalonResearch(research(),now);let calls=0
+  const {store}=await setup(async()=>items)
+  const workflow=createGrowthWorkflow({store,discover:async()=>items,generate:async()=>{calls++;return {ok:false}},now:()=>now})
+  await workflow.discover(actor,{requestId:'discover-selection'})
+  await assert.rejects(workflow.generate(actor,{requestId:'research-only-pack',evidenceIds:[items[0].id]}),/product evidence/i)
+  assert.equal(calls,0);assert.equal((await store.read()).attempts,0)
+})
+
+test('completed discovery metadata must be valid before the saved desk is accepted',async()=>{
+  for(const corrupt of [result=>{delete result.at},result=>{result.source='unknown'},result=>{result.evidenceIds=['owned-frontdesk']},result=>{result.evidenceIds.fill(result.evidenceIds[0])}]){
+    const items=normalizeSalonResearch(research(),now),{workflow,path}=await setup(async()=>items)
+    await workflow.discover(actor,{requestId:'discover-integrity'})
+    const state=JSON.parse(await readFile(path,'utf8'));corrupt(state.discovery.runs['discover-integrity'].result)
+    await writeFile(path,JSON.stringify(state));await assert.rejects(createGrowthStore(path),/state/)
+  }
+})
+
+test('research credits are reconstructed from evidence when persisted credits are absent',async()=>{
+  const items=normalizeSalonResearch(research(),now),{store,path}=await setup(async()=>items)
+  const draft={channel:'linkedin',title:'Walk-in questions matter',body:'Make your walk-in policy easy to find before clients call.',evidenceIds:[items[0].id,'owned-frontdesk'],visualBrief:{format:'tip_card',headline:'Walk-ins or booking?',concept:'A simple card showing the walk-in question.',altText:'A card asking about appointment requirements.'}}
+  const output={themes:[{title:'Walk-in questions matter',observation:'The audit examined 193 US salon websites.',hypothesis:'Clearer answers may help clients plan visits.',evidenceIds:[items[0].id]}],drafts:['linkedin','facebook','instagram'].map(channel=>({...draft,channel})),websiteBrief:{title:'Explain walk-in policies',body:'Write a practical guide to making walk-in rules clear.',evidenceIds:[items[0].id,'owned-frontdesk']}}
+  const workflow=createGrowthWorkflow({store,discover:async()=>items,now:()=>now,generate:async()=>({ok:true,text:JSON.stringify(output)})})
+  await workflow.discover(actor,{requestId:'discover-credits'})
+  const pack=await workflow.generate(actor,{requestId:'generate-credits',evidenceIds:[items[0].id,'owned-frontdesk']})
+  const state=JSON.parse(await readFile(path,'utf8'));delete state.packs[pack.id].sourceCredits;await writeFile(path,JSON.stringify(state))
+  const saved=await (await createGrowthStore(path,{now:()=>now})).read()
+  assert.match(saved.packs[pack.id].sourceCredits[0],/CC BY 4.0/)
+})
