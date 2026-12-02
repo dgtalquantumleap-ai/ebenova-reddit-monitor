@@ -136,3 +136,14 @@ test('draft edits use optimistic versions, never change to published and append 
   await assert.rejects(workflow.edit(actor,pack.id,{version:2,index:0,body:'Unsafe state',status:'published'}))
   assert.ok((await store.read()).audit.some(event=>event.type==='draft.edited'))
 })
+
+test('rejected AI output is quarantined with safe contract diagnostics, never promoted to a draft',async()=>{
+  const malformed=output();malformed.drafts[0].evidenceIds=['not-selected']
+  const {workflow,store}=await setup(async()=>({ok:true,text:JSON.stringify(malformed),model:'synthetic-test'}))
+  await assert.rejects(workflow.generate(actor,request()),/invalid/)
+  const state=await store.read()
+  assert.equal(Object.keys(state.packs).length,0)
+  assert.equal(state.requests['request-0001'].failureCode,'OUTPUT_REJECTED')
+  assert.equal(state.requests['request-0001'].diagnostic,'Unknown evidence citation')
+  assert.equal(state.requests['request-0001'].rejectedOutput,JSON.stringify(malformed))
+})
