@@ -1,0 +1,82 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtemp} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createGrowthStore} from '../lib/growth/store.js'
+import {createGrowthWorkflow} from '../lib/growth/workflow.js'
+import {createGrowthApp} from '../lib/growth/server.js'
+
+const password='test-only-access-password-000000000000'
+const origin='http://localhost:3000'
+const sample={themes:[{title:'Business questions',observation:'Ebenova handles business questions.',hypothesis:'Salon owners may need this support.',evidenceIds:['owned-frontdesk']}],drafts:['linkedin','facebook','instagram'].map(channel=>({channel,title:'Help while you work',body:'Explore an AI front desk for business questions and callback requests.',evidenceIds:['owned-frontdesk']})),websiteBrief:{title:'Explain integrations',body:'Explain supported booking connections and confirmation requirements.',evidenceIds:['owned-booking']}}
+async function server(t,{live=true}={}){
+  let calls=0
+  const dir=await mkdtemp(join(tmpdir(),'growth-http-'))
+  const store=await createGrowthStore(join(dir,'data.json'))
+  const workflow=createGrowthWorkflow({store,generate:async()=>{calls++;return {ok:true,text:JSON.stringify(sample),model:'synthetic-test'}}})
+  const app=createGrowthApp({workflow,password,origin,secureCookies:false,liveEnabled:live})
+  const http=app.listen(0,'127.0.0.1');await new Promise(resolve=>http.once('listening',resolve))
+  t.after(()=>new Promise(resolve=>http.close(resolve)))
+  const url=`http://127.0.0.1:${http.address().port}`
+  const request=(path,options={})=>fetch(url+path,options)
+  const login=await request('/api/growth/login',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({password})})
+  const cookie=login.headers.get('set-cookie')?.split(';')[0]
+  const {csrf}=await login.json()
+  const post=(path,body,headers={})=>request(path,{method:'POST',headers:{origin,cookie,'x-csrf-token':csrf,'content-type':'application/json',...headers},body:JSON.stringify(body)})
+  return {request,cookie,csrf,post,calls:()=>calls,store}
+}
+
+test('only health is public; authenticated staging state excludes secrets and enables no distribution',async t=>{
+  const s=await server(t)
+  assert.equal((await s.request('/health')).status,200)
+  assert.equal((await s.request('/api/growth/state')).status,401)
+  const response=await s.request('/api/growth/state',{headers:{cookie:s.cookie}})
+  const data=await response.json()
+  assert.equal(data.mode,'draft_only');assert.equal(data.distributionEnabled,false)
+  assert.equal(data.workspace,'ebenova-frontdesk');assert.ok(!JSON.stringify(data).includes(password))
+})
+
+test('cross-origin, missing CSRF, unknown workspaces and publishing/outreach routes cannot mutate',async t=>{
+  const s=await server(t)
+  assert.equal((await s.post('/api/growth/generate',{requestId:'request-0001',evidenceIds:['owned-frontdesk']},{origin:'https://evil.test'})).status,403)
+  assert.equal((await s.post('/api/growth/generate',{}, {'x-csrf-token':''})).status,403)
+  assert.equal((await s.post('/api/growth/generate',{workspace:'other',requestId:'request-0001',evidenceIds:['owned-frontdesk']})).status,400)
+  for(const path of ['/api/growth/publish','/api/growth/send','/v1/search','/v1/billing/checkout']) assert.equal((await s.post(path,{})).status,404)
+  assert.equal(s.calls(),0)
+})
+
+test('end-to-end evidence selection, generation, reload and conflict-safe review',async t=>{
+  const s=await server(t)
+  const result=await s.post('/api/growth/generate',{requestId:'request-0001',evidenceIds:['owned-frontdesk','owned-booking']})
+  assert.equal(result.status,200);const pack=await result.json();assert.equal(pack.drafts.length,3)
+  const edit={version:1,index:0,body:'Explore how a front desk can help answer your business questions.',status:'reviewed'}
+  assert.equal((await s.post(`/api/growth/packs/${pack.id}`,edit)).status,200)
+  assert.equal((await s.post(`/api/growth/packs/${pack.id}`,edit)).status,409)
+  const state=await (await s.request('/api/growth/state',{headers:{cookie:s.cookie}})).json()
+  assert.equal(state.packs[pack.id].drafts[0].status,'reviewed')
+  assert.equal(state.packs[pack.id].claimsVerified,false)
+})
+
+test('disabled live generation fails closed before provider use and storage reservations',async t=>{
+  const s=await server(t,{live:false})
+  assert.equal((await s.post('/api/growth/generate',{requestId:'request-0001',evidenceIds:['owned-frontdesk']})).status,503)
+  assert.equal(s.calls(),0);assert.equal((await s.store.read()).attempts,0)
+})
+
+test('owner notes require permission, exclude contacts and disallow third-party collection',async t=>{
+  const s=await server(t)
+  const note={id:'owner-note-1',title:'First-party research note',body:'A synthetic scenario for discussing business questions.',sourceKind:'synthetic',observedAt:new Date().toISOString(),rightsConfirmed:true}
+  assert.equal((await s.post('/api/growth/evidence',{...note,rightsConfirmed:false})).status,400)
+  assert.equal((await s.post('/api/growth/evidence',{...note,url:'https://reddit.com/r/test'})).status,400)
+  assert.equal((await s.post('/api/growth/evidence',{...note,body:'Please contact customer@example.com for further information.'})).status,400)
+  assert.equal((await s.post('/api/growth/evidence',note)).status,201)
+})
+
+test('logout invalidates session; login rejects wrong secrets and rate-limits attempts',async t=>{
+  const s=await server(t)
+  assert.equal((await s.post('/api/growth/logout',{})).status,200)
+  assert.equal((await s.request('/api/growth/state',{headers:{cookie:s.cookie}})).status,401)
+  for(let i=0;i<9;i++) assert.equal((await s.request('/api/growth/login',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({password:'wrong'})})).status,401)
+  assert.equal((await s.request('/api/growth/login',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({password:'wrong'})})).status,429)
+})
