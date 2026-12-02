@@ -1,0 +1,8 @@
+{
+  "edition":"2026-Q4","source":"corpus","sample":false,"sampleSize":193,
+  "license":"CC BY 4.0","licenseUrl":"https://creativecommons.org/licenses/by/4.0/",
+  "url":"https://clikiti.com/research/salons/2026-q4",
+  "scannedAt":"2026-10-15T23:04:46.522Z","publishedAt":"2026-10-15T23:05:02.343Z",
+  "questions":[{"id":"walkin","passPct":20},{"id":"policy","passPct":42},{"id":"price","passPct":49},{"id":"hours","passPct":62}],
+  "fixtureCredit":"Adapted subset of Clikiti Research aggregate data, https://clikiti.com/research/salons/2026-q4/data.json. CC BY 4.0. Other fields and topics omitted for tests."
+}

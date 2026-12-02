@@ -1,20 +1,21 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtemp} from 'node:fs/promises'
+import {mkdtemp,readFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createGrowthStore} from '../lib/growth/store.js'
 import {createGrowthWorkflow} from '../lib/growth/workflow.js'
 import {createGrowthApp} from '../lib/growth/server.js'
+import {normalizeSalonResearch} from '../lib/growth/discovery.js'
 
 const password='test-only-access-password-000000000000'
 const origin='http://localhost:3000'
 const sample={themes:[{title:'Business questions',observation:'Ebenova handles business questions.',hypothesis:'Salon owners may need this support.',evidenceIds:['owned-frontdesk']}],drafts:['linkedin','facebook','instagram'].map(channel=>({channel,title:'Help while you work',body:'Explore an AI front desk for business questions and callback requests.',evidenceIds:['owned-frontdesk']})),websiteBrief:{title:'Explain integrations',body:'Explain supported booking connections and confirmation requirements.',evidenceIds:['owned-booking']}}
-async function server(t,{live=true}={}){
+async function server(t,{live=true,discover}={}){
   let calls=0
   const dir=await mkdtemp(join(tmpdir(),'growth-http-'))
   const store=await createGrowthStore(join(dir,'data.json'))
-  const workflow=createGrowthWorkflow({store,generate:async()=>{calls++;return {ok:true,text:JSON.stringify(sample),model:'synthetic-test'}}})
+  const workflow=createGrowthWorkflow({store,discover,generate:async()=>{calls++;return {ok:true,text:JSON.stringify(sample),model:'synthetic-test'}}})
   const app=createGrowthApp({workflow,password,origin,secureCookies:false,liveEnabled:live})
   const http=app.listen(0,'127.0.0.1');await new Promise(resolve=>http.once('listening',resolve))
   t.after(()=>new Promise(resolve=>http.close(resolve)))
@@ -35,6 +36,18 @@ test('only health is public; authenticated staging state excludes secrets and en
   const data=await response.json()
   assert.equal(data.mode,'draft_only');assert.equal(data.distributionEnabled,false)
   assert.equal(data.workspace,'ebenova-frontdesk');assert.ok(!JSON.stringify(data).includes(password))
+})
+
+test('protected discovery endpoint admits only registered sources and cannot send or generate',async t=>{
+  let fetches=0
+  const source=JSON.parse(await readFile(new URL('./fixtures/growth-salon-audit.json',import.meta.url),'utf8'))
+  const s=await server(t,{discover:async()=>{fetches++;return normalizeSalonResearch(source)}})
+  assert.equal((await s.request('/api/growth/discover',{method:'POST',headers:{origin,'content-type':'application/json'},body:'{}'})).status,401)
+  assert.equal((await s.post('/api/growth/discover',{requestId:'discovery-http',url:'https://reddit.com'})).status,400)
+  const response=await s.post('/api/growth/discover',{requestId:'discovery-http'})
+  assert.equal(response.status,200);assert.equal((await response.json()).added,4)
+  assert.equal((await s.post('/api/growth/discover',{requestId:'discovery-http'})).status,200)
+  assert.equal(fetches,1);assert.equal(s.calls(),0)
 })
 
 test('cross-origin, missing CSRF, unknown workspaces and publishing/outreach routes cannot mutate',async t=>{
