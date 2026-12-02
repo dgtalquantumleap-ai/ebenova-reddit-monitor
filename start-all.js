@@ -6,11 +6,9 @@
 
 import { fork } from 'child_process'
 import { resolve } from 'path'
+import { workersForEnvironment } from './lib/growth/launcher.js'
 
-const WORKERS = [
-  { name: 'api', file: 'api-server.js'  },
-  { name: 'v2',  file: 'monitor-v2.js' },
-]
+const WORKERS = workersForEnvironment(process.env)
 
 const processes = new Map()
 

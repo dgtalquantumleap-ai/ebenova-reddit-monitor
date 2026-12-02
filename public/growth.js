@@ -1,4 +1,4 @@
-let state,csrf='',pendingRequest=null
+let state,csrf='',pendingRequest=JSON.parse(sessionStorage.getItem('growthPending')||'null')
 const $=id=>document.getElementById(id)
 const el=(tag,text,className)=>{const node=document.createElement(tag);if(text)node.textContent=text;if(className)node.className=className;return node}
 function message(text){$('message').textContent=text}
@@ -16,7 +16,7 @@ function render(){
   $('budget').textContent=`${state.attempts} / ${state.providerAttemptLimit} provider attempts used`
   $('ai-status').textContent=state.aiEnabled?'One AI request per pack. No automatic retries.':'AI connection is off. Evidence can be reviewed; no model requests will run.'
   $('generate').disabled=!state.aiEnabled||state.attempts>=5
-  const selected=new Set([...document.querySelectorAll('input[name=evidence]:checked')].map(node=>node.value))
+  const selected=new Set(pendingRequest?JSON.parse(pendingRequest.signature):[...document.querySelectorAll('input[name=evidence]:checked')].map(node=>node.value))
   $('evidence').replaceChildren()
   state.evidence.forEach(item=>{
     const card=el('article',null,'evidence-card'),label=el('label',null,'check'),box=el('input')
@@ -29,9 +29,9 @@ function render(){
   if(packs.length)$('packs').replaceChildren()
   packs.forEach(pack=>{
     const section=el('article',null,'pack');section.append(el('h3','Campaign draft pack'),el('p',`${pack.createdAt.slice(0,16).replace('T',' ')} UTC · ${pack.model} · ${pack.synthetic?'Includes synthetic scenarios · ':''}Claims unverified · Review required`,'pack-meta'))
-    pack.themes.forEach(theme=>{section.append(el('h3',theme.title),el('p','Observation proposed by AI: '+theme.observation),el('p','Buyer hypothesis: '+theme.hypothesis));sources(section,theme.evidenceIds,pack.evidence)})
+    pack.themes.forEach(theme=>{section.append(el('h3',theme.title),el('p',(theme.evidenceClass==='hypothetical'?'Hypothetical scenario · not observed demand: ':'Unverified AI interpretation: ')+theme.observation),el('p','Buyer hypothesis: '+theme.hypothesis));sources(section,theme.evidenceIds,pack.evidence)})
     pack.drafts.forEach((draft,index)=>{
-      const card=el('section',null,'draft'),label=el('label',`${draft.channel} · ${draft.title}`),textarea=el('textarea')
+      const card=el('section',null,'draft'),label=el('label',`${draft.channel} · ${draft.title}${draft.evidenceClass==='hypothetical'?' · Hypothetical only':''}`),textarea=el('textarea')
       textarea.id=`draft-${pack.id}-${index}`;label.htmlFor=textarea.id;textarea.value=draft.body;textarea.maxLength=1500
       const select=el('select');select.setAttribute('aria-label',`Review status for ${draft.channel}`)
       for(const value of ['draft','reviewed','rejected']){const option=el('option',value);option.value=value;option.selected=value===draft.status;select.append(option)}
@@ -52,8 +52,13 @@ $('generate-form').onsubmit=async event=>{
   if(!ids.length)return message('Select at least one evidence item.')
   const signature=JSON.stringify(ids.sort())
   if(!pendingRequest||pendingRequest.signature!==signature)pendingRequest={signature,id:crypto.randomUUID()}
+  sessionStorage.setItem('growthPending',JSON.stringify(pendingRequest))
   $('generate').disabled=true;message('Preparing a source-linked draft pack. Nothing will be sent or published.')
-  try{await api('generate',{requestId:pendingRequest.id,evidenceIds:ids});pendingRequest=null;await load();message('Draft pack ready. Review the sources, wording and every claim.')}catch(error){message(error.message);await load().catch(()=>{});pendingRequest=null}
+  try{await api('generate',{requestId:pendingRequest.id,evidenceIds:ids});pendingRequest=null;sessionStorage.removeItem('growthPending');await load();message('Draft pack ready. Review the sources, wording and every claim.')}catch(error){
+    message(error.message);await load().catch(()=>{})
+    const outcome=state?.requests?.[pendingRequest?.id]
+    if(outcome&&['complete','failed','interrupted'].includes(outcome.status)){pendingRequest=null;sessionStorage.removeItem('growthPending')}
+  }
 }
 $('note-form').onsubmit=async event=>{event.preventDefault();try{
   await api('evidence',{id:'note-'+crypto.randomUUID(),title:$('note-title').value,body:$('note-body').value,sourceKind:$('note-kind').value,observedAt:new Date().toISOString(),rightsConfirmed:$('note-rights').checked})

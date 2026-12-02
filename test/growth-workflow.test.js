@@ -7,6 +7,7 @@ import { createGrowthStore } from '../lib/growth/store.js'
 import { createGrowthWorkflow } from '../lib/growth/workflow.js'
 import { validateEvidence, validatePack } from '../lib/growth/domain.js'
 import { seeds } from '../lib/growth/seeds.js'
+import { validateRuntime } from '../lib/growth/runtime.js'
 
 const now = '2026-12-02T12:00:00.000Z'
 const actor = { workspace: 'ebenova-frontdesk', principal: 'internal-operator' }
@@ -76,13 +77,54 @@ test('restart preserves drafts; unfinished attempts become interrupted and corru
   const {path,workflow}=await setup(async () => ({ok:true,text:JSON.stringify(output())}))
   const pack=await workflow.generate(actor,request())
   const state=JSON.parse(await readFile(path,'utf8'))
-  state.requests['request-crash']={status:'running',inputHash:'abc'}
+  state.requests['request-crash']={status:'running',inputHash:'a'.repeat(64),at:now}
+  state.attempts++
+  state.audit.push({type:'generation.reserved',principal:actor.principal,at:now,requestId:'request-crash'})
   await writeFile(path,JSON.stringify(state))
   const reopened=await createGrowthStore(path,{now:()=>now})
   assert.equal((await reopened.read()).packs[pack.id].id,pack.id)
   assert.equal((await reopened.read()).requests['request-crash'].status,'interrupted')
   await writeFile(path,'{}')
   await assert.rejects(createGrowthStore(path), /state/)
+})
+
+test('valid JSON with inconsistent quota or a missing completed pack cannot boot',async()=>{
+  for(const mutate of [state=>{state.attempts=0},state=>{state.packs={}},state=>{state.requests={}}]){
+    const {path,workflow}=await setup(async()=>({ok:true,text:JSON.stringify(output())}))
+    await workflow.generate(actor,request())
+    const state=JSON.parse(await readFile(path,'utf8'));mutate(state);await writeFile(path,JSON.stringify(state))
+    await assert.rejects(createGrowthStore(path),/state/)
+  }
+})
+
+test('contact details in note titles and URLs are rejected before model access',()=>{
+  for(const change of [{title:'Contact customer@example.com'},{title:'Call +1 403 555 0123 please'},{url:'https://ebenova.net/private/customer@example.com'}])assert.throws(()=>validateEvidence({...seeds[0],...change}),/contact/)
+})
+
+test('two tabs with different request IDs cannot run the same evidence concurrently',async()=>{
+  let release,calls=0;const gate=new Promise(resolve=>{release=resolve})
+  const {workflow}=await setup(async()=>{calls++;await gate;return {ok:true,text:JSON.stringify(output())}})
+  const first=workflow.generate(actor,request('request-tab-one'))
+  await new Promise(resolve=>setTimeout(resolve,20))
+  const second=workflow.generate(actor,request('request-tab-two')).then(value=>({value}),error=>({error}))
+  await new Promise(resolve=>setTimeout(resolve,20));release();await first
+  const outcome=await second
+  assert.equal(calls,1)
+  assert.match(outcome.error?.message||'',/progress/)
+})
+
+test('hosted startup refuses missing volumes, escaped paths and multiple replicas',()=>{
+  const config={GROWTH_STAGE_MODE:'staging',RAILWAY_PROJECT_ID:'project',RAILWAY_ENVIRONMENT_NAME:'staging',RAILWAY_VOLUME_MOUNT_PATH:'/data',GROWTH_DATA_PATH:'/data/growth/state.json',RAILWAY_REPLICA_COUNT:'1'}
+  assert.doesNotThrow(()=>validateRuntime(config))
+  for(const change of [{RAILWAY_VOLUME_MOUNT_PATH:''},{GROWTH_DATA_PATH:'/tmp/state.json'},{RAILWAY_REPLICA_COUNT:'2'}])assert.throws(()=>validateRuntime({...config,...change}))
+})
+
+test('synthetic-only source items are explicitly hypothetical at item level',async()=>{
+  const {workflow}=await setup(async()=>{const value=output();for(const item of [...value.themes,...value.drafts,value.websiteBrief])item.evidenceIds=['scenario-only'];return {ok:true,text:JSON.stringify(value)}})
+  await workflow.addEvidence(actor,{id:'scenario-only',title:'Hypothetical working scenario',body:'Imagine a salon owner answering business questions between appointments.',sourceKind:'synthetic',observedAt:now,rightsConfirmed:true})
+  const pack=await workflow.generate(actor,{requestId:'request-synthetic',evidenceIds:['scenario-only']})
+  assert.equal(pack.themes[0].evidenceClass,'hypothetical')
+  assert.equal(pack.drafts[0].evidenceClass,'hypothetical')
 })
 
 test('draft edits use optimistic versions, never change to published and append audit', async () => {
