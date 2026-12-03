@@ -1,6 +1,5 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { createServer } from 'node:http'
 import { buildPayload, sendOutboundWebhook, fireWebhook } from '../lib/outbound-webhook.js'
 
 // ── buildPayload ───────────────────────────────────────────────────────────
@@ -72,27 +71,58 @@ test('sendOutboundWebhook: rejects http:// (https only)', async () => {
   assert.deepEqual(await sendOutboundWebhook('http://example.com/hook', {}), { delivered: false, reason: 'not-https' })
 })
 
-// ── sendOutboundWebhook against a local HTTPS-rejecting target ─────────────
-// We can't easily spin up an HTTPS server in a test, but we can verify the
-// timeout + network-error paths by pointing at a definitely-blackholed URL.
-
-test('sendOutboundWebhook: respects timeout', async () => {
-  // Use TEST-NET-1 (RFC 5737) — guaranteed not to route, so the request hangs
-  // until our timeout aborts it. 200ms is plenty.
-  const r = await sendOutboundWebhook('https://192.0.2.1/', {}, { timeoutMs: 200 })
+// Reserved addresses may be rejected immediately by the host network. Model a
+// stalled transport instead: use the real timeout signal, with no network I/O.
+test('sendOutboundWebhook: respects timeout', async t => {
+  let signal, calls = 0
+  t.mock.method(globalThis, 'fetch', (url, options) => {
+    calls++
+    assert.equal(url, 'https://webhook.example/test')
+    assert.equal(options.method, 'POST')
+    signal = options.signal
+    assert.ok(signal instanceof AbortSignal)
+    assert.equal(signal.aborted, false)
+    return new Promise((resolve, reject) => {
+      // Keep Node alive for AbortSignal.timeout's unref'ed timer, and fail
+      // boundedly if the application omits or breaks its abort signal.
+      const watchdog = setTimeout(() => reject(new Error('Test watchdog: no signal')), 5000)
+      t.after(() => clearTimeout(watchdog))
+      signal.addEventListener('abort', () => {
+        clearTimeout(watchdog)
+        reject(signal.reason)
+      }, { once: true })
+    })
+  })
+  const r = await sendOutboundWebhook('https://webhook.example/test', {}, { timeoutMs: 25 })
   assert.equal(r.delivered, false)
   assert.equal(r.reason, 'network')
   assert.match(r.error, /timeout|abort|aborted/i)
+  assert.equal(signal.aborted, true)
+  assert.equal(signal.reason.name, 'TimeoutError')
+  assert.equal(calls, 1, 'timed-out delivery must not retry')
+})
+
+test('sendOutboundWebhook: immediate transport failure stays a network error without retry', async t => {
+  let calls = 0, signal
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls++; signal = options.signal
+    throw new TypeError('fetch failed')
+  })
+  const r = await sendOutboundWebhook('https://webhook.example/test', {})
+  assert.deepEqual(r, { delivered: false, reason: 'network', error: 'fetch failed' })
+  assert.equal(signal.aborted, false)
+  assert.equal(calls, 1)
 })
 
 // ── fireWebhook is fire-and-forget ─────────────────────────────────────────
 
-test('fireWebhook: returns synchronously (does not throw, does not return a Promise we need)', () => {
-  // Intentional: pass an https URL that will fail. fireWebhook should not throw.
-  const r = fireWebhook('https://192.0.2.1/', { event: 'test', monitorId: 'm', match: null }, 'm')
+test('fireWebhook: returns synchronously (does not throw, does not return a Promise we need)', t => {
+  const transport = t.mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 204 }))
+  const r = fireWebhook('https://webhook.example/test', { event: 'test', monitorId: 'm', match: null }, 'm')
   // Spec says fire-and-forget — return value isn't part of the contract.
   // Critical assertion: the call itself doesn't throw synchronously.
   assert.equal(r, undefined)
+  assert.equal(transport.mock.callCount(), 1)
 })
 
 test('fireWebhook: invalid url does not throw, just logs', () => {

@@ -1,0 +1,17 @@
+# Growth Desk production integration
+
+User authorizes final checks and release on ebenova.org, including the seven editorial draft packs. Facebook publishing stays disconnected, Nigerian Page unchanged. No provider grants, posts, ads or new paid generation.
+
+Architecture: mount the tested growth app at `/growth` plus its private `/api/growth` routes inside the existing API. Keep current API/monitor launcher and Redis data unchanged. Add dedicated `/data` persistent volume, one replica, fail closed for growth only when storage is unavailable. Owner-only login exchanges an existing Insights API key for a separate short-lived HttpOnly growth session; no key in URLs. Existing staging password mode stays compatible. Owner allowlist is explicit. Production startup imports only the seven curated draft packs idempotently; no generated staging assets/quotas or simulated schedule history is copied. AI/image generation remain disabled; simulated scheduling is labelled clearly.
+
+Steps: tests first for production mount/auth/storage/gates and existing routes; implement integration and dashboard entry; verify seven draft packs and persist/reload; full suite and independent review; update PR98 around final scope; capture current production config/deployment and staged patch; merge/deploy only reviewed changes after checks pass; verify live health, legacy dashboard, protected growth routes and draft-only state.
+
+Rollback: disable Growth Desk and redeploy captured previous application build, retaining the volume. Existing monitoring data remains in Redis. Do not delete volume or reset state. A failed growth initialization must never prevent the existing API/monitors from booting.
+
+Confirmed owner: the existing signed-in Insights dashboard displays `dgtalquantumleap@gmail.com`. Only that identity will receive access; this is not multi-customer growth onboarding.
+
+Additional owner direction: redesign the landing page accordingly. Design: match the desk's restrained green/ivory brand, use a real illustrative question/caption preview and an explicit three-step workflow, present the seven topics, and distinguish owner-pilot capabilities from disconnected publishing. Preserve dashboard/invite routes, existing billing APIs and company identification; remove unsupported automatic-lead/real-time/all-platform/trial promises from the landing page. No policy changes or new prices.
+
+Checks: 1,008 passed, zero failed, one existing skip on Node22. Production login/mount tests cover disabled/missing storage, wrong owner, origin, existing-key exchange, seed persistence and disabled providers/Meta. Dashboard JSX compiled successfully with its exact existing pinned Babel 7.29.7 resource. Independent review found no blockers; a brand-link nit was reproduced by a failing regression and corrected. Local Chrome desktop and 400px mobile landing previews are readable with no observed overlap.
+
+Production baseline: Railway project `5eab8f20-ce40-439e-86a3-2148c9e27b73`, environment `066ca1a3-c2ba-422a-9ee6-a8b49fe3a256`, service `3a546efd-e63b-427b-93ca-2a9b9d01b72b`. Current deployment `82ea2088-bec3-4983-b98f-ae4295d828e4`, main source, one us-west2 replica, no volume, no staged changes. Existing env variable names captured without reading secrets. New release stages only an independent growth volume and two non-secret growth settings. No existing credentials are copied, replaced or revoked.

@@ -1,0 +1,2 @@
+// Keep existing invite links compatible without introducing new signup flows.
+(()=>{const invite=new URLSearchParams(location.search).get('invite');if(!invite)return;try{sessionStorage.setItem('ebi_invite',invite)}catch{}for(const a of document.querySelectorAll('a[href^="/dashboard"]')){const url=new URL(a.getAttribute('href'),location.origin);url.searchParams.set('invite',invite);a.href=url.pathname+url.search}})()

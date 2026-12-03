@@ -1,0 +1,176 @@
+let state,csrf='',showPackId=null,pendingRequest=JSON.parse(sessionStorage.getItem('growthPending')||'null')
+const $=id=>document.getElementById(id)
+const el=(tag,text,className)=>{const node=document.createElement(tag);if(text)node.textContent=text;if(className)node.className=className;return node}
+function message(text){$('message').textContent=text}
+async function api(path,body){
+  const response=await fetch('/api/growth/'+path,{method:body===undefined?'GET':'POST',headers:{'content-type':'application/json',...(csrf?{'x-csrf-token':csrf}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})})
+  const data=await response.json()
+  if(!response.ok){if(response.status===401){$('desk').hidden=true;$('login').hidden=false;$('logout').hidden=true}throw new Error(data.error||'Request failed')}
+  return data
+}
+async function load(){state=await api('state');csrf=state.csrf;$('login').hidden=true;$('desk').hidden=false;$('logout').hidden=false;render()}
+function sources(parent,ids,evidence){
+  const p=el('p','Sources: '+ids.map(id=>evidence.find(item=>item.id===id)?.title||id).join('; '),'sources');parent.append(p)
+}
+function render(){
+  const research=state.evidence.filter(item=>item.sourceKind==='licensed_research').sort((a,b)=>b.provenance.gapPct-a.provenance.gapPct)
+  const completed=Object.values(state.discovery?.runs||{}).filter(run=>run.status==='complete').sort((a,b)=>b.result.at.localeCompare(a.result.at))
+  $('discover').disabled=$('discover-context').disabled=(state.discovery?.attempts||0)>=3
+  const sourcesChecked=[...new Set(completed.map(run=>run.result.source==='clikiti-salons-2026-q4'?'Clikiti website audit':'O*NET® occupational context'))]
+  $('discovery-status').textContent=`${sourcesChecked.length?sourcesChecked.join(' + '):'No source checked yet'} · ${state.discovery.attempts}/3 source checks used. Two reviewed publishers available; CC BY 4.0. No social scraping or personal lead records.`
+  $('focus').replaceChildren()
+  const queue=state.reviewQueue||{items:[],hiddenCount:0,dismissedCount:0}
+  $('queue-count').textContent=`${queue.items.length} to consider · ${queue.hiddenCount} lower-ranked ideas held back · ${queue.dismissedCount} dismissed. Ranking is not a sales forecast.`
+  if(!queue.items.length)$('focus').append(el('p','Check a permitted source to prepare your next opportunities. Expired or dismissed evidence will not be promoted.'))
+  queue.items.forEach((item,index)=>{
+    const card=el('article',null,'focus-card');card.append(el('span',`${index+1} · ${item.priority==='research_supported'?'Research-supported angle':'Context-only idea'}`,'source-kind'),el('h3',item.title),el('p',item.reason),el('p','Practical tip: '+item.practicalTip),el('p',item.scope+' Buying intent is not established.','small'),el('p',item.nextAction,'small'))
+    sources(card,item.evidenceIds,state.evidence)
+    const draft=el('button',item.packId?'Open prepared drafts':'Draft this angle'),skip=el('button','Not now','secondary');draft.type=skip.type='button'
+    draft.disabled=!item.packId&&(!state.aiEnabled||state.attempts>=5)
+    draft.onclick=()=>{if(item.packId){showPackId=item.packId;render();$('packs').scrollIntoView({behavior:'smooth'})}else prepare(item.evidenceIds,item.id)}
+    skip.onclick=async()=>{skip.disabled=true;try{await api('opportunities/dismiss',{id:item.id});await load();message('Angle dismissed. No content was sent or generated.')}catch(error){message(error.message);skip.disabled=false}}
+    card.append(draft,document.createTextNode(' '),skip);$('focus').append(card)
+  })
+  $('budget').textContent=`${state.attempts} / ${state.providerAttemptLimit} provider attempts used`
+  $('ai-status').textContent=state.aiEnabled?'One AI request per pack. No automatic retries.':'AI connection is off. Evidence can be reviewed; no model requests will run.'
+  $('generate').disabled=!state.aiEnabled||state.attempts>=5
+  const selected=new Set(pendingRequest?JSON.parse(pendingRequest.signature):[...document.querySelectorAll('input[name=evidence]:checked')].map(node=>node.value))
+  $('evidence').replaceChildren()
+  state.evidence.forEach(item=>{
+    const card=el('article',null,'evidence-card'),label=el('label',null,'check'),box=el('input')
+    box.type='checkbox';box.name='evidence';box.value=item.id;box.checked=selected.size?selected.has(item.id):item.sourceKind==='owned_website'
+    label.append(box,el('strong',item.title));card.append(label,el('p',item.body),el('p',`${item.sourceKind==='synthetic'?'Synthetic · not real demand':item.sourceKind==='owner_note'?'Owner observation · unverified':item.sourceKind==='licensed_research'?'Licensed research · US website audit':item.sourceKind==='licensed_context'?'Licensed context · US occupational tasks':'Owned website · product fact'} · ${item.observedAt.slice(0,10)}`,'source-kind'))
+    if(item.provenance){card.append(el('p',item.provenance.limitations,'small'));const license=el('a',`Clikiti Research · ${item.provenance.license}`);license.href=item.provenance.licenseUrl;license.target='_blank';license.rel='noopener noreferrer';card.append(license,el('p','Published '+item.provenance.publishedAt.slice(0,10),'small'))}
+    if(item.context){card.append(el('p',item.context.limitations,'small'));const license=el('a','O*NET® OnLine · CC BY 4.0');license.href=item.context.rightsUrl;license.target='_blank';license.rel='noopener noreferrer';card.append(license)}
+    if(item.url){const a=el('a','View source');a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';card.append(a)}
+    $('evidence').append(card)
+  })
+  const packs=Object.values(state.packs).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||(a.editorial?.day||0)-(b.editorial?.day||0))
+  if(packs.length)$('packs').replaceChildren()
+  packs.forEach(pack=>{
+    const packTitle=pack.editorial?`Day ${pack.editorial.day} · ${pack.editorial.title}`:pack.opportunity?.title||'Campaign draft pack'
+    const section=el('article',null,'pack');section.append(el('h3',packTitle),el('p',`${pack.createdAt.slice(0,16).replace('T',' ')} UTC · ${pack.model} · ${pack.synthetic?'Includes synthetic scenarios · ':''}Claims unverified · Review required`,'pack-meta'))
+    if(pack.editorial)section.append(el('p','One-week editorial proposal · Facebook-first with optional channel adaptations. Day numbers suggest an order; no publication date is scheduled.','small'))
+    if(pack.qualityChecks)section.append(el('p','Practical tip, demo link and copy-pattern checks passed. These checks do not independently verify claims.','small'))
+    pack.themes.forEach(theme=>{section.append(el('h3',theme.title),el('p',(theme.evidenceClass==='hypothetical'?'Hypothetical scenario · not observed demand: ':'Unverified AI interpretation: ')+theme.observation),el('p','Buyer hypothesis: '+theme.hypothesis));sources(section,theme.evidenceIds,pack.evidence)})
+    pack.drafts.forEach((draft,index)=>{
+      const card=el('section',null,'draft'),label=el('label',`${draft.channel} · ${draft.title}${draft.evidenceClass==='hypothetical'?' · Hypothetical only':''}`),textarea=el('textarea')
+      textarea.id=`draft-${pack.id}-${index}`;label.htmlFor=textarea.id;textarea.value=draft.body;textarea.maxLength=1500
+      const select=el('select');select.setAttribute('aria-label',`Review status for ${draft.channel}`)
+      for(const value of ['draft','reviewed','rejected']){const option=el('option',value);option.value=value;option.selected=value===draft.status;select.append(option)}
+      const save=el('button','Save review'),copy=el('button','Copy draft','secondary')
+      save.type=copy.type='button'
+      save.onclick=async()=>{save.disabled=true;try{await api('packs/'+pack.id,{version:pack.version,index,body:textarea.value,status:select.value});await load();message('Review saved. Content has not been published or sent.')}catch(error){message(error.message);save.disabled=false}}
+      copy.onclick=async()=>{try{await navigator.clipboard.writeText(textarea.value+(pack.sourceCredits?.[index]?'\n\n'+pack.sourceCredits[index]:''));message('Draft copied with required research credits. Review every claim before using it.')}catch{message('Copy the draft and the source-credit line below it together.')}}
+      card.append(label,textarea,select,save,document.createTextNode(' '),copy);sources(card,draft.evidenceIds,pack.evidence);section.append(card)
+      if(draft.visualBrief){card.append(el('h3','Visual brief · '+draft.visualBrief.format.replaceAll('_',' ')),el('p',draft.visualBrief.headline),el('p',draft.visualBrief.concept),el('p','Proposed alt text: '+draft.visualBrief.altText,'small'),el('p','Review the final image against this brief before using it.','small'))}
+      if(pack.sourceCredits?.[index])card.append(el('p',pack.sourceCredits[index],'sources'))
+      const content=pack.socialPackages?.[index]
+      if(content){
+        const social=el('section',null,'social-package');social.append(el('h3','Social package'),el('p','Topics: '+content.keywords.join(', '),'small'),el('p',content.hashtags.length?'Suggested hashtags: '+content.hashtags.join(' '):'No hashtags suggested for this Facebook draft.','small'),el('p',content.reachNotice,'small'))
+        const copyCaption=el('button','Copy caption + hashtags','secondary'),copyAlt=el('button','Copy alt text','secondary');copyCaption.type=copyAlt.type='button'
+        copyCaption.onclick=async()=>{if(textarea.value!==draft.body)return message('Save your draft changes before copying the social package.');try{await navigator.clipboard.writeText(content.caption);message('Caption, hashtags and source credits copied. Nothing was published.')}catch{message('Clipboard unavailable; use the saved caption and credits.')}}
+        copyAlt.disabled=!content.altText;copyAlt.onclick=async()=>{try{await navigator.clipboard.writeText(current?.altText||content.altText);message('Alt text copied. Confirm it describes the final image.')}catch{message('Clipboard unavailable.')}}
+        social.append(copyCaption,document.createTextNode(' '),copyAlt)
+        const assets=Object.values(state.media?.assets||{}).filter(asset=>asset.packId===pack.id&&asset.index===index).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),current=assets.find(asset=>asset.sourceHash===content.sourceHash)
+        if(current){const img=el('img');img.src='/api/growth/images/'+current.id;img.alt=current.altText||content.altText;img.loading='lazy';social.append(img,el('p',`${current.provider==='synthetic_test'?'Synthetic test image':current.provider==='cloudflare_flux_schnell'?'Cloudflare background + Insights branding':'AI image'} · review required. Check spelling, claims, brand and alt text. Downloading does not publish.`,'small'));const download=el('a','Download image');download.href=img.src;download.download='ebenova-'+draft.channel+'-'+current.id+'.png';social.append(download)}
+        else if(assets.length)social.append(el('p','A previous image belongs to an older draft. Review it against the current copy before reuse.','small'))
+        const button=el('button',current?'Image already prepared':'Generate image');button.type='button';button.dataset.imageAction='true'
+        button.disabled=!!current||!content.hasVisualBrief||!state.imageEnabled||(state.media?.attempts||0)>=state.imageAttemptLimit||Object.values(state.media?.runs||{}).some(run=>run.status==='running')
+        button.onclick=async()=>{
+          if(textarea.value!==draft.body)return message('Save your draft changes before generating its image.')
+          const key=`growthImagePending-${pack.id}-${index}-${pack.version}`,requestId=sessionStorage.getItem(key)||crypto.randomUUID();sessionStorage.setItem(key,requestId)
+          for(const node of document.querySelectorAll('[data-image-action]'))node.disabled=true
+          message('Preparing one image proposal. No automatic retry or publishing.')
+          try{await api('images/generate',{requestId,packId:pack.id,index,version:pack.version});sessionStorage.removeItem(key);await load();message('Image saved for review. Nothing was published or sent.')}catch(error){message(error.message);await load().catch(()=>{});if(['complete','failed','interrupted'].includes(state?.media?.runs?.[requestId]?.status))sessionStorage.removeItem(key)}
+        }
+        social.append(el('p',state.imageEnabled?`${state.media.attempts}/${state.imageAttemptLimit} image attempts used. Separate from text generation; request cap is not a dollar cap.`:`Live image generation is switched off · ${state.media.attempts}/${state.imageAttemptLimit} attempts used. Branded templates remain available.`,'small'),button);card.append(social)
+        if(content.graphic){
+          if(draft.channel==='facebook'&&state.scheduling){
+            const schedule=el('button','Prepare approval preview · simulation','secondary');schedule.type='button';schedule.disabled=draft.status!=='reviewed'
+            schedule.onclick=async()=>{if(textarea.value!==draft.body||select.value!==draft.status)return message('Save your review before preparing approval.');schedule.disabled=true;try{await api('facebook-simulation/prepare',{packId:pack.id,index,version:pack.version});await load();$('schedules').scrollIntoView({behavior:'smooth'});message('Exact preview saved. Approval and simulated scheduling are still required.')}catch(error){message(error.message);schedule.disabled=false}}
+            social.append(el('p','For scheduling, save this Facebook draft as reviewed first. A clean branded template will be frozen with its caption and credits.','small'),schedule)
+          }
+          const preview=el('button','Preview branded template','secondary'),template=el('div');preview.type='button'
+          preview.onclick=()=>{
+            if(textarea.value!==draft.body)return message('Save your changes before previewing the template.')
+            const img=el('img');img.src=`/api/growth/templates/${pack.id}/${index}/${content.sourceHash}`;img.alt=content.graphic.altText
+            img.onerror=()=>{template.replaceChildren(el('p','Template could not load. Reload the saved draft and try again.','small'));preview.disabled=false}
+            const download=el('a','Download template PNG');download.href=img.src;download.download='ebenova-template-'+draft.channel+'.png'
+            const alt=el('button','Copy template alt text','secondary');alt.type='button';alt.onclick=async()=>{try{await navigator.clipboard.writeText(content.graphic.altText);message('Template alt text copied; check it against the graphic.')}catch{message('Clipboard unavailable.')}}
+            template.replaceChildren(img,el('p','Template-only proposal · review required. No image API call or image quota used. Keep the source credits with its caption.','small'),download,document.createTextNode(' '),alt);preview.disabled=true
+          }
+          social.append(preview,template)
+        }
+      }
+    })
+    const brief=el('section',null,'draft');brief.append(el('h3','Website proposal · '+pack.websiteBrief.title),el('p',pack.websiteBrief.body));sources(brief,pack.websiteBrief.evidenceIds,pack.evidence);section.append(brief)
+    if(pack.id===(showPackId||packs[0]?.id))$('packs').append(section)
+    else{const history=el('details');history.append(el('summary',pack.editorial?packTitle:`Earlier pack · ${pack.opportunity?.title||pack.createdAt.slice(0,16).replace('T',' ')}`),section);$('packs').append(history)}
+  })
+  renderSchedules()
+  $('audit').replaceChildren(...state.audit.slice(-25).reverse().map(event=>el('li',`${event.at} · ${event.type}${event.status?' · '+event.status:''}`)))
+}
+function renderSchedules(){
+ const root=$('schedules');root.replaceChildren()
+ const jobs=state.scheduling?.jobs||[]
+ if(!jobs.length)root.append(el('p','No schedules yet. Save a Facebook draft as reviewed, then prepare its approval preview.'))
+ for(const j of [...jobs].reverse()){
+  const card=el('article',null,'schedule-card'),content=el('div'),img=el('img');img.src='/api/growth/facebook-simulation/images/'+j.id;img.alt=j.altText;img.loading='lazy'
+  content.append(el('span',j.status.replaceAll('_',' ')+' · SIMULATED','badge'),el('h3',j.page.name),el('p','Fixed Page ID: '+j.page.id,'small'),el('p',j.caption,'exact-caption'),el('p','Alt text: '+j.altText,'small'),el('p','Snapshot: '+j.snapshotHash.slice(0,16)+' · revision '+j.revision,'small'))
+  if(j.approval)content.append(el('p','Approved for '+new Date(j.approval.scheduledFor).toLocaleString()+' ('+Intl.DateTimeFormat().resolvedOptions().timeZone+')'),el('p',j.approval.scheduledFor+' UTC timestamp · exact content locked','small'))
+  if(j.lastError)content.append(el('p',j.lastError,'notice'))
+  if(j.verifiedAt)content.append(el('p','Simulator readback verified: '+j.verifiedAt,'small'))
+  const act=(text,action,extra={})=>{const b=el('button',text,'secondary');b.type='button';b.onclick=async()=>{b.disabled=true;try{await api('facebook-simulation/'+action,{id:j.id,revision:j.revision,...extra});await load();message('Simulation updated. No live post, message or ad was created.')}catch(error){message(error.message);await load().catch(()=>{})}};content.append(b,document.createTextNode(' '));return b}
+  if(j.status==='awaiting_approval'){
+   const form=el('form'),label=el('label','Schedule in your local timezone: '+Intl.DateTimeFormat().resolvedOptions().timeZone),time=el('input'),confirm=el('p','','small'),checkLabel=el('label',null,'check'),check=el('input'),submit=el('button','Approve exact preview · simulation')
+   time.type='datetime-local';time.required=true;time.id='schedule-time-'+j.id;label.htmlFor=time.id
+   const local=new Date(Date.now()+3600000);local.setMinutes(local.getMinutes()-local.getTimezoneOffset());time.value=local.toISOString().slice(0,16)
+   const update=()=>{const d=new Date(time.value);confirm.textContent=Number.isFinite(d.getTime())?'UTC confirmation: '+d.toISOString():'Choose a valid date and time.'};time.onchange=update;update()
+   check.type='checkbox';check.required=true;checkLabel.append(check,document.createTextNode('I reviewed the exact image, caption, credits, claims, rights and time above. Approve this simulation only.'))
+   form.append(label,time,confirm,el('p','Choose 10 minutes–30 days ahead. Editing the source requires fresh approval.','small'),checkLabel,submit)
+   form.onsubmit=async event=>{event.preventDefault();submit.disabled=true;try{await api('facebook-simulation/approve',{id:j.id,revision:j.revision,scheduledFor:new Date(time.value).toISOString(),acknowledge:check.checked});await load();message('Exact preview approved for a simulated schedule. Nothing was sent to Facebook.')}catch(error){message(error.message);submit.disabled=false}}
+   content.append(form)
+  }
+  if(j.status==='approved'){
+   act('Simulate successful scheduling','dispatch')
+   act('Simulate timeout after acceptance','dispatch',{scenario:'timeout_after_accept'})
+   act('Simulate rejection','dispatch',{scenario:'reject'})
+  }
+  if(['scheduled','uncertain','published_simulated'].includes(j.status))act('Reconcile simulated response','reconcile')
+  if(j.status==='scheduled')act('Simulate scheduled-time event','simulateDue')
+  if(['awaiting_approval','approved','scheduled'].includes(j.status))act('Cancel simulation','cancel')
+  card.append(img,content);root.append(card)
+ }
+}
+$('login-form').onsubmit=async event=>{event.preventDefault();try{const result=await api('login',{[document.body.dataset.loginMode==='insights'?'apiKey':'password']:$('password').value});csrf=result.csrf;$('password').value='';await load();message('Internal growth workspace opened.')}catch(error){message(error.message)}}
+$('logout').onclick=async()=>{try{await api('logout',{});location.reload()}catch(error){message(error.message)}}
+async function discoverSource(source){
+  const key='growthDiscoveryPending-'+source,requestId=sessionStorage.getItem(key)||crypto.randomUUID()
+  sessionStorage.setItem(key,requestId);$('discover').disabled=$('discover-context').disabled=true
+  message('Checking a reviewed public source. No AI request, publishing or outreach is involved.')
+  try{const result=await api('discover',{requestId,source});sessionStorage.removeItem(key);await load();message(`${result.added} new findings saved. Your top opportunities are ready to review.`)}catch(error){message(error.message);await load().catch(()=>{});if(['complete','failed','interrupted'].includes(state?.discovery?.runs?.[requestId]?.status))sessionStorage.removeItem(key)}
+}
+$('discover').onclick=()=>discoverSource('clikiti-salons-2026-q4')
+$('discover-context').onclick=()=>discoverSource('onet-salon-tasks-2026')
+$('generate-form').onsubmit=async event=>{
+  event.preventDefault();const ids=[...document.querySelectorAll('input[name=evidence]:checked')].map(node=>node.value)
+  if(!ids.length)return message('Select at least one evidence item.')
+  await prepare(ids)
+}
+async function prepare(ids,opportunityId){
+  const signature=JSON.stringify(ids.sort())
+  if(!pendingRequest||pendingRequest.signature!==signature||pendingRequest.opportunityId!==opportunityId)pendingRequest={signature,id:crypto.randomUUID(),...(opportunityId?{opportunityId}:{})}
+  sessionStorage.setItem('growthPending',JSON.stringify(pendingRequest))
+  $('generate').disabled=true;message('Preparing a source-linked draft pack. Nothing will be sent or published.')
+  try{const pack=await api('generate',{requestId:pendingRequest.id,evidenceIds:ids,...(opportunityId?{opportunityId}:{})});showPackId=pack.id;pendingRequest=null;sessionStorage.removeItem('growthPending');await load();$('packs').scrollIntoView({behavior:'smooth'});message('Draft pack ready. Review the sources, wording and every claim.')}catch(error){
+    message(error.message);await load().catch(()=>{})
+    const outcome=state?.requests?.[pendingRequest?.id]
+    if(outcome&&['complete','failed','interrupted'].includes(outcome.status)){pendingRequest=null;sessionStorage.removeItem('growthPending')}
+  }
+}
+$('note-form').onsubmit=async event=>{event.preventDefault();try{
+  await api('evidence',{id:'note-'+crypto.randomUUID(),title:$('note-title').value,body:$('note-body').value,sourceKind:$('note-kind').value,observedAt:new Date().toISOString(),rightsConfirmed:$('note-rights').checked})
+  $('note-form').reset();await load();message('Evidence note saved. It is not independently verified.')
+}catch(error){message(error.message)}}
+load().catch(()=>{})

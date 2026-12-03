@@ -960,7 +960,7 @@ function MobileBottomNav({ tab, setTab, onHelp, onSignOut }) {
   );
 }
 
-function Sidebar({ tab, setTab, userEmail, plan, monitorCount, draftCount, onSignOut, onHelp, onTour }) {
+function Sidebar({ tab, setTab, userEmail, plan, monitorCount, draftCount, onSignOut, onHelp, onTour, growthAvailable, onGrowth }) {
   const planLabel = {starter:'Starter',growth:'Growth',scale:'Scale'}[plan]||'Starter';
   const initial = (userEmail||'?')[0].toUpperCase();
 
@@ -990,6 +990,7 @@ function Sidebar({ tab, setTab, userEmail, plan, monitorCount, draftCount, onSig
           </button>
         ))}
 
+        {growthAvailable && <button className="sb-item" onClick={onGrowth}><i className="ph-bold ph-plant"></i><span>Growth Desk</span></button>}
         <div className="sb-section" style={{marginTop:8}}>Account</div>
         <button className={`sb-item${tab==='settings'?' active':''}`} onClick={()=>setTab('settings')}>
           <i className="ph-bold ph-gear"></i>
@@ -4660,6 +4661,7 @@ function App() {
   const [monitors, setMonitors] = useState([]);
   const [draftCount, setDraftCount] = useState(null);
   const [userEmail, setUserEmail] = useState('');
+  const [growthAvailable, setGrowthAvailable] = useState(false);
   const [plan, setPlan] = useState('starter');
   const [showAuth, setShowAuth] = useState(!localStorage.getItem('ebi_key'));
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -4680,6 +4682,7 @@ function App() {
     apiFetch('/v1/me',{},apiKey).then(r=>{
       if (r.ok) {
         setUserEmail(r.data.email||''); setPlan(r.data.plan||'starter');
+        setGrowthAvailable(r.data.growthDeskAvailable===true);
         if (r.data.isOnboarded === false) setShowOnboarding(true);
         else if (!localStorage.getItem('ebi_tour_seen')) {
           setTimeout(() => setShowTour(true), 1200);
@@ -4692,6 +4695,13 @@ function App() {
   const handleSave = (k) => {
     localStorage.setItem('ebi_key',k);
     location.reload();
+  };
+  const openGrowth = async () => {
+    try {
+      const response = await fetch('/api/growth/login', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({apiKey})});
+      if (!response.ok) { alert('Growth Desk could not open. Your existing Insights workspace remains available.'); return; }
+      location.href='/growth';
+    } catch (_) { alert('Growth Desk is temporarily unavailable. Please try again.'); }
   };
 
   if (!apiKey || showAuth) return <AuthModal onSave={handleSave} />;
@@ -4707,9 +4717,10 @@ function App() {
       {showHelp && <HelpGuide onClose={() => setShowHelp(false)} />}
       {showTour && <ProductTour onClose={() => setShowTour(false)} onGoFind={() => { setShowTour(false); setTab('find'); }} />}
       <MobileTopBar tab={tab} />
-      <Sidebar tab={tab} setTab={setTab} userEmail={userEmail} plan={plan} monitorCount={monitors.length} draftCount={draftCount} onSignOut={signOut} onHelp={() => setShowHelp(true)} onTour={() => setShowTour(true)} />
+      <Sidebar tab={tab} setTab={setTab} userEmail={userEmail} plan={plan} monitorCount={monitors.length} draftCount={draftCount} onSignOut={signOut} onHelp={() => setShowHelp(true)} onTour={() => setShowTour(true)} growthAvailable={growthAvailable} onGrowth={openGrowth} />
       <FeedbackWidget apiKey={apiKey} />
       <div className="main">
+        {growthAvailable && <div style={{padding:'12px 24px',background:'#eef3ed',color:'#163e3b',display:'flex',alignItems:'center',gap:16,flexWrap:'wrap'}}><span>Front Desk campaign drafts are ready for review.</span><button onClick={openGrowth} style={{padding:'8px 14px',border:'1px solid #17645d',borderRadius:6,background:'white',color:'#163e3b',cursor:'pointer'}}>Open Growth Desk</button></div>}
         {tab==='find'     && <FindCustomers apiKey={apiKey} onMonitorCreated={()=>{ loadMonitors(); setTab('feed'); }} />}
         {tab==='feed'     && <MatchesFeed apiKey={apiKey} monitors={monitors} onGoToSettings={() => setTab('settings')} />}
         {tab==='drafts'   && <DraftsFeed apiKey={apiKey} monitors={monitors} onDraftCount={setDraftCount} />}
