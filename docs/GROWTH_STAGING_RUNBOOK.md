@@ -67,3 +67,23 @@ Use the feature branch `feat/insights-growth-drafts`; never repoint production I
 Pause drafting: set only this service's `GROWTH_LIVE_AI_ENABLED=false` and redeploy. Stop hosting: stop/disconnect only this new staging service, retaining its volume for inspection. Do not delete state to reset the quota. Restore a known-good state copy if corruption is reported; do not initialize a blank file over evidence. A tested automatic backup program is not part of this staging release.
 
 Production Insights remained on deployment `82ea2088-bec3-4983-b98f-ae4295d828e4` from November 26; its source remains main and there are no staged changes. The earlier unused draft volume in its project was discarded without provisioning. Front Desk services, existing clients, bookings and demo routing were not changed.
+
+### Cloudflare backgrounds and template-only PNGs (December 2)
+
+User approved Sharp for the isolated staging branch. Sharp 0.35.6 is pinned; bundled unmodified Lato fonts include their SIL license. Images render on Linux without a browser or Windows graphics runtime. Template-only preview/download is authenticated and content-hash bound, uses a nine-entry cache and twelve uncached render attempts/minute limit, makes no AI request and leaves all provider budgets unchanged. Old hashes fail after a saved copy edit. Illustration text is escaped and fitted; valid existing multiline headlines are normalized only for display, preserving stored briefs and hashes. Images and accessibility descriptions still need human review; copying metadata cannot guarantee reach.
+
+Cloudflare adapter: fixed `@cf/black-forest-labs/flux-1-schnell` REST endpoint, four steps, bounded JSON/base64, strict JPEG format/decode and 2048x2048/4MP limit, then branded 1080x1350 PNG rendering. It receives only an untrusted visual concept, not customer records or credentials. Text and brand overlays are deterministic. Provider requests still pass through `growth_social_image` with no retry/fallback and the same durable two-attempt ledger. Existing PNG assets/ledgers remain readable; new assets identify `cloudflare_flux_schnell`. Failure/interruption remains spent.
+
+To enable the Cloudflare path only after account/allowance review and scoped-credential approval, configure only this staging service:
+
+```
+GROWTH_IMAGE_PROVIDER=cloudflare
+GROWTH_CLOUDFLARE_ACCOUNT_ID=<selected account ID>
+GROWTH_CLOUDFLARE_AI_TOKEN=<dedicated account-scoped Workers AI Run token>
+GROWTH_IMAGE_SPEND_APPROVED=true
+GROWTH_IMAGES_ENABLED=true
+```
+
+Both enable switches and the dedicated token/account are required. The spend flag records operator approval; it is not a provider-side billing limit. The two-request cap is not a dollar cap. Cloudflare's shared free allocation and plan must be checked before inference; no paid upgrade or quota reset is implicit. Never substitute another app's broad API token. Default hosted configuration keeps these variables absent and live inference off; template previews still work. Disabling `GROWTH_IMAGES_ENABLED` stops new inference. Prior optional OpenAI configuration is preserved but is never a fallback for Cloudflare.
+
+Checks: 980 total, 979 passed, one existing skip, zero failures. One independent reviewer found the multiline compatibility issue; its persisted-state/API regression failed before the fix and passed afterward, followed by the full suite. Local Chrome loaded a private 1080x1350 template and its download/review controls. Clipboard UI reported success but clipboard contents were not independently confirmed. No live Cloudflare inference or credential was used in these tests. Hosted deployment/retention results are recorded after deployment below.

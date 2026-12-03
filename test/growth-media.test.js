@@ -84,3 +84,57 @@ test('disabled hosted image route returns before quota changes and interrupted r
   await assert.rejects(media.generate(actor,{requestId:'image-interrupted-001',packId:s.pack.id,index:0,version:1}),/interrupted/)
   assert.equal((await reopened.read()).media.attempts,1)
 })
+
+test('template previews are content-bound and private, leave provider budgets untouched, and work with live generation disabled',async t=>{
+  let calls=0;const s=await setup(async()=>{calls++;return png},false),sourceHash=socialPackage(s.pack,0).sourceHash
+  assert.equal(typeof s.media.template,'function')
+  const graphic=await s.media.template(actor,{packId:s.pack.id,index:0,sourceHash})
+  assert.deepEqual(validatePng(graphic),{width:1080,height:1350});assert.equal(calls,0)
+  assert.equal((await s.store.read()).media.attempts,0);assert.equal((await s.store.read()).attempts,1)
+  await assert.rejects(s.media.template({...actor,workspace:'other'},{packId:s.pack.id,index:0,sourceHash}),/workspace/)
+  await assert.rejects(s.media.template(actor,{packId:s.pack.id,index:0,sourceHash:'0'.repeat(64)}),/conflict/)
+  const origin='http://localhost:3000',app=createGrowthApp({workflow:s.workflow,media:s.media,password:'test-only-password-for-media-00000000',origin,secureCookies:false})
+  const http=app.listen(0,'127.0.0.1');await new Promise(resolve=>http.once('listening',resolve));t.after(()=>new Promise(resolve=>http.close(resolve)))
+  const url='http://127.0.0.1:'+http.address().port,path=`/api/growth/templates/${s.pack.id}/0/${sourceHash}`
+  assert.equal((await fetch(url+path)).status,401)
+  const login=await fetch(url+'/api/growth/login',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({password:'test-only-password-for-media-00000000'})}),cookie=login.headers.get('set-cookie').split(';')[0]
+  const result=await fetch(url+path,{headers:{cookie}});assert.equal(result.status,200);assert.equal(result.headers.get('content-type'),'image/png');assert.equal(result.headers.get('cache-control'),'no-store')
+  assert.deepEqual(Buffer.from(await result.arrayBuffer()),graphic)
+  await s.workflow.edit(actor,s.pack.id,{version:1,index:0,body:'Updated business information for a saved template preview.',status:'draft'})
+  assert.equal((await fetch(url+path,{headers:{cookie}})).status,409)
+})
+
+test('Cloudflare live configuration requires its own token, account and spending gate before quota reservation',async()=>{
+  const s=await setup(),input={requestId:'cloudflare-off-001',packId:s.pack.id,index:0,version:1}
+  for(const config of [{providerName:'cloudflare',accountId:'a'.repeat(32),key:'synthetic-key'},{providerName:'cloudflare',accountId:'invalid',key:'synthetic-key',spendApproved:true},{providerName:'unknown',key:'synthetic-key',spendApproved:true}]){
+    const media=createImageWorkflow({store:s.store,directory:join(s.directory,'images'),enabled:true,...config})
+    assert.equal(media.enabled,false);await assert.rejects(media.generate(actor,input),/disabled/)
+  }
+  assert.equal((await s.store.read()).media.attempts,0)
+})
+
+test('Cloudflare background-to-branded-asset pipeline reserves once across retries and retains provenance on restart',async()=>{
+  const {createRequire}=await import('node:module'),require=createRequire(new URL('../lib/growth/image-template.js',import.meta.url)),sharp=require('sharp')
+  const background=await sharp({create:{width:64,height:64,channels:3,background:'#254c46'}}).jpeg().toBuffer()
+  const s=await setup();let calls=0
+  const media=createImageWorkflow({store:s.store,directory:join(s.directory,'images'),enabled:true,providerName:'cloudflare',accountId:'a'.repeat(32),key:'synthetic-test-only',spendApproved:true,fetchImpl:async()=>{calls++;return Response.json({success:true,result:{image:background.toString('base64')}})}})
+  const input={requestId:'cloudflare-once-001',packId:s.pack.id,index:0,version:1},asset=await media.generate(actor,input)
+  assert.equal(asset.provider,'cloudflare_flux_schnell');assert.equal(asset.status,'review_required');assert.equal(asset.width,1080);assert.ok(asset.altText.includes(s.pack.drafts[0].visualBrief.headline))
+  assert.equal((await media.generate(actor,input)).id,asset.id);assert.equal(calls,1)
+  assert.deepEqual(validatePng(await media.read(actor,asset.id)),{width:1080,height:1350})
+  const reopened=await createGrowthStore(s.path);assert.equal((await reopened.read()).media.assets[asset.id].provider,'cloudflare_flux_schnell');assert.equal((await reopened.read()).media.attempts,1);assert.equal((await reopened.read()).attempts,1)
+})
+
+test('existing multiline visual headlines survive reload and remain readable in the workspace and template',async t=>{
+  const s=await setup(),raw=JSON.parse(await readFile(s.path,'utf8')),headline='Your shop.\n\tYour rules.'
+  raw.packs[s.pack.id].drafts[0].visualBrief.headline=headline;await writeFile(s.path,JSON.stringify(raw))
+  const store=await createGrowthStore(s.path),workflow=createGrowthWorkflow({store}),media=createImageWorkflow({store,directory:join(s.directory,'images')})
+  const origin='http://localhost:3000',app=createGrowthApp({workflow,media,password:'test-only-password-for-media-00000000',origin,secureCookies:false})
+  const http=app.listen(0,'127.0.0.1');await new Promise(resolve=>http.once('listening',resolve));t.after(()=>new Promise(resolve=>http.close(resolve)))
+  const url='http://127.0.0.1:'+http.address().port,login=await fetch(url+'/api/growth/login',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({password:'test-only-password-for-media-00000000'})}),cookie=login.headers.get('set-cookie').split(';')[0]
+  const response=await fetch(url+'/api/growth/state',{headers:{cookie}});assert.equal(response.status,200)
+  const state=await response.json(),content=state.packs[s.pack.id].socialPackages[0]
+  assert.equal(content.graphic.headline,'Your shop. Your rules.');assert.equal(state.packs[s.pack.id].drafts[0].visualBrief.headline,headline)
+  const rendered=await media.template(actor,{packId:s.pack.id,index:0,sourceHash:content.sourceHash})
+  assert.deepEqual(validatePng(rendered),{width:1080,height:1350});assert.equal((await store.read()).media.attempts,0)
+})

@@ -61,17 +61,17 @@ function render(){
       save.onclick=async()=>{save.disabled=true;try{await api('packs/'+pack.id,{version:pack.version,index,body:textarea.value,status:select.value});await load();message('Review saved. Content has not been published or sent.')}catch(error){message(error.message);save.disabled=false}}
       copy.onclick=async()=>{try{await navigator.clipboard.writeText(textarea.value+(pack.sourceCredits?.[index]?'\n\n'+pack.sourceCredits[index]:''));message('Draft copied with required research credits. Review every claim before using it.')}catch{message('Copy the draft and the source-credit line below it together.')}}
       card.append(label,textarea,select,save,document.createTextNode(' '),copy);sources(card,draft.evidenceIds,pack.evidence);section.append(card)
-      if(draft.visualBrief){card.append(el('h3','Visual brief · '+draft.visualBrief.format.replaceAll('_',' ')),el('p',draft.visualBrief.headline),el('p',draft.visualBrief.concept),el('p','Alt text: '+draft.visualBrief.altText,'small'),el('p','Planning only · no image has been generated.','small'))}
+      if(draft.visualBrief){card.append(el('h3','Visual brief · '+draft.visualBrief.format.replaceAll('_',' ')),el('p',draft.visualBrief.headline),el('p',draft.visualBrief.concept),el('p','Proposed alt text: '+draft.visualBrief.altText,'small'),el('p','Review the final image against this brief before using it.','small'))}
       if(pack.sourceCredits?.[index])card.append(el('p',pack.sourceCredits[index],'sources'))
       const content=pack.socialPackages?.[index]
       if(content){
         const social=el('section',null,'social-package');social.append(el('h3','Social package'),el('p','Topics: '+content.keywords.join(', '),'small'),el('p',content.hashtags.length?'Suggested hashtags: '+content.hashtags.join(' '):'No hashtags suggested for this Facebook draft.','small'),el('p',content.reachNotice,'small'))
         const copyCaption=el('button','Copy caption + hashtags','secondary'),copyAlt=el('button','Copy alt text','secondary');copyCaption.type=copyAlt.type='button'
         copyCaption.onclick=async()=>{if(textarea.value!==draft.body)return message('Save your draft changes before copying the social package.');try{await navigator.clipboard.writeText(content.caption);message('Caption, hashtags and source credits copied. Nothing was published.')}catch{message('Clipboard unavailable; use the saved caption and credits.')}}
-        copyAlt.disabled=!content.altText;copyAlt.onclick=async()=>{try{await navigator.clipboard.writeText(content.altText);message('Alt text copied. Confirm it describes the final image.')}catch{message('Clipboard unavailable.')}}
+        copyAlt.disabled=!content.altText;copyAlt.onclick=async()=>{try{await navigator.clipboard.writeText(current?.altText||content.altText);message('Alt text copied. Confirm it describes the final image.')}catch{message('Clipboard unavailable.')}}
         social.append(copyCaption,document.createTextNode(' '),copyAlt)
         const assets=Object.values(state.media?.assets||{}).filter(asset=>asset.packId===pack.id&&asset.index===index).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),current=assets.find(asset=>asset.sourceHash===content.sourceHash)
-        if(current){const img=el('img');img.src='/api/growth/images/'+current.id;img.alt=content.altText;img.loading='lazy';social.append(img,el('p',`${current.provider==='synthetic_test'?'Synthetic test image · ':''}Image proposal · review required. Check spelling, claims, brand and alt text. Downloading does not publish.`,'small'));const download=el('a','Download image');download.href=img.src;download.download='ebenova-'+draft.channel+'-'+current.id+'.png';social.append(download)}
+        if(current){const img=el('img');img.src='/api/growth/images/'+current.id;img.alt=current.altText||content.altText;img.loading='lazy';social.append(img,el('p',`${current.provider==='synthetic_test'?'Synthetic test image':current.provider==='cloudflare_flux_schnell'?'Cloudflare background + Insights branding':'AI image'} · review required. Check spelling, claims, brand and alt text. Downloading does not publish.`,'small'));const download=el('a','Download image');download.href=img.src;download.download='ebenova-'+draft.channel+'-'+current.id+'.png';social.append(download)}
         else if(assets.length)social.append(el('p','A previous image belongs to an older draft. Review it against the current copy before reuse.','small'))
         const button=el('button',current?'Image already prepared':'Generate image');button.type='button';button.dataset.imageAction='true'
         button.disabled=!!current||!content.hasVisualBrief||!state.imageEnabled||(state.media?.attempts||0)>=state.imageAttemptLimit||Object.values(state.media?.runs||{}).some(run=>run.status==='running')
@@ -83,6 +83,18 @@ function render(){
           try{await api('images/generate',{requestId,packId:pack.id,index,version:pack.version});sessionStorage.removeItem(key);await load();message('Image saved for review. Nothing was published or sent.')}catch(error){message(error.message);await load().catch(()=>{});if(['complete','failed','interrupted'].includes(state?.media?.runs?.[requestId]?.status))sessionStorage.removeItem(key)}
         }
         social.append(el('p',state.imageEnabled?`${state.media.attempts}/${state.imageAttemptLimit} image attempts used. Separate from text generation; request cap is not a dollar cap.`:'Live image generation is off. Provider connection and spending approval are still required.','small'),button);card.append(social)
+        if(content.graphic){
+          const preview=el('button','Preview branded template','secondary'),template=el('div');preview.type='button'
+          preview.onclick=()=>{
+            if(textarea.value!==draft.body)return message('Save your changes before previewing the template.')
+            const img=el('img');img.src=`/api/growth/templates/${pack.id}/${index}/${content.sourceHash}`;img.alt=content.graphic.altText
+            img.onerror=()=>{template.replaceChildren(el('p','Template could not load. Reload the saved draft and try again.','small'));preview.disabled=false}
+            const download=el('a','Download template PNG');download.href=img.src;download.download='ebenova-template-'+draft.channel+'.png'
+            const alt=el('button','Copy template alt text','secondary');alt.type='button';alt.onclick=async()=>{try{await navigator.clipboard.writeText(content.graphic.altText);message('Template alt text copied; check it against the graphic.')}catch{message('Clipboard unavailable.')}}
+            template.replaceChildren(img,el('p','Template-only proposal · review required. No image API call or image quota used. Keep the source credits with its caption.','small'),download,document.createTextNode(' '),alt);preview.disabled=true
+          }
+          social.append(preview,template)
+        }
       }
     })
     const brief=el('section',null,'draft');brief.append(el('h3','Website proposal · '+pack.websiteBrief.title),el('p',pack.websiteBrief.body));sources(brief,pack.websiteBrief.evidenceIds,pack.evidence);section.append(brief)
