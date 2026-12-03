@@ -5,6 +5,8 @@ import {mkdtemp} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createProductionGrowthGateway} from '../lib/growth/production.js'
+import {generateKeyPairSync} from 'node:crypto'
+import {openGrowthBackup,signGrowthBackupRequest} from '../lib/growth/backup.js'
 const owner='owner@example.test'
 const config={GROWTH_DESK_ENABLED:'true',GROWTH_DESK_OWNER:owner,APP_URL:'https://ebenova.org',RAILWAY_VOLUME_MOUNT_PATH:'/data',RAILWAY_REPLICA_COUNT:'1'}
 async function fixture(t,{env=config,authenticate=async req=>req.headers.authorization==='Bearer owner-test-key-00000000'?{ok:true,owner}:{ok:false},dataPath}={}){
@@ -15,6 +17,14 @@ async function fixture(t,{env=config,authenticate=async req=>req.headers.authori
  const base=`http://127.0.0.1:${http.address().port}`
  return {gateway,path,request:(path,options={})=>fetch(base+path,options)}
 }
+test('production backup is independently signed, encrypted only and defaults off without breaking the desk',async t=>{
+ const off=await fixture(t);assert.equal((await off.request('/internal/growth-backup')).status,503)
+ const pair=generateKeyPairSync('rsa',{modulusLength:3072}),publicKey=pair.publicKey.export({format:'pem',type:'spki'}).toString(),secret='b'.repeat(64)
+ const s=await fixture(t,{env:{...config,GROWTH_BACKUP_ENABLED:'true',GROWTH_BACKUP_SECRET:secret,GROWTH_BACKUP_PUBLIC_KEY:publicKey}})
+ assert.equal((await s.request('/internal/growth-backup')).status,401)
+ const r=await s.request('/internal/growth-backup',{headers:signGrowthBackupRequest({secret,at:new Date().toISOString(),nonce:'d'.repeat(32)})});assert.equal(r.status,200)
+ const state=openGrowthBackup(Buffer.from(await r.arrayBuffer()),{privateKey:pair.privateKey,scope:'production'});assert.equal(Object.keys(state.packs).length,7);assert.ok(Object.values(state.packs).every(p=>p.drafts.every(d=>d.status==='draft')));assert.equal((await s.request('/legacy')).status,200)
+})
 test('disabled or unavailable growth cannot break existing routes or grant access',async t=>{
  for(const env of [{...config,GROWTH_DESK_ENABLED:'false'},{...config,RAILWAY_VOLUME_MOUNT_PATH:''},{...config,RAILWAY_REPLICA_COUNT:'2'},{...config,APP_URL:'http://unsafe.test'}]){
   const s=await fixture(t,{env});assert.equal((await s.request('/legacy')).status,200);assert.equal(s.gateway.available,false);assert.equal(s.gateway.isOwner(owner),false)
