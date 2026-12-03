@@ -48,6 +48,11 @@ test('protected discovery endpoint admits only registered sources and cannot sen
   assert.equal(response.status,200);assert.equal((await response.json()).added,4)
   assert.equal((await s.post('/api/growth/discover',{requestId:'discovery-http'})).status,200)
   assert.equal(fetches,1);assert.equal(s.calls(),0)
+  const state=await (await s.request('/api/growth/state',{headers:{cookie:s.cookie}})).json();const id=state.reviewQueue.items[0].id
+  assert.equal((await s.post('/api/growth/opportunities/dismiss',{id},{'x-csrf-token':''})).status,403)
+  assert.equal((await s.post('/api/growth/opportunities/dismiss',{id})).status,200)
+  const after=await (await s.request('/api/growth/state',{headers:{cookie:s.cookie}})).json()
+  assert.ok(!after.reviewQueue.items.some(item=>item.id===id));assert.equal(after.attempts,0)
 })
 
 test('cross-origin, missing CSRF, unknown workspaces and publishing/outreach routes cannot mutate',async t=>{
