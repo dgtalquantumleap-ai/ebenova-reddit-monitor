@@ -1,0 +1,48 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import express from 'express'
+import {mkdtemp} from 'node:fs/promises'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {createProductionGrowthGateway} from '../lib/growth/production.js'
+const owner='owner@example.test'
+const config={GROWTH_DESK_ENABLED:'true',GROWTH_DESK_OWNER:owner,APP_URL:'https://ebenova.org',RAILWAY_VOLUME_MOUNT_PATH:'/data',RAILWAY_REPLICA_COUNT:'1'}
+async function fixture(t,{env=config,authenticate=async req=>req.headers.authorization==='Bearer owner-test-key-00000000'?{ok:true,owner}:{ok:false},dataPath}={}){
+ const path=dataPath||join(await mkdtemp(join(tmpdir(),'growth-prod-')),'state.json')
+ const gateway=await createProductionGrowthGateway({env,authenticate,dataPath:path,secureCookies:false})
+ const app=express();app.get('/legacy',(req,res)=>res.json({legacy:true}));app.use(gateway.handle)
+ const http=app.listen(0,'127.0.0.1');await new Promise(resolve=>http.once('listening',resolve));t.after(()=>new Promise(resolve=>http.close(resolve)))
+ const base=`http://127.0.0.1:${http.address().port}`
+ return {gateway,path,request:(path,options={})=>fetch(base+path,options)}
+}
+test('disabled or unavailable growth cannot break existing routes or grant access',async t=>{
+ for(const env of [{...config,GROWTH_DESK_ENABLED:'false'},{...config,RAILWAY_VOLUME_MOUNT_PATH:''},{...config,RAILWAY_REPLICA_COUNT:'2'},{...config,APP_URL:'http://unsafe.test'}]){
+  const s=await fixture(t,{env});assert.equal((await s.request('/legacy')).status,200);assert.equal(s.gateway.available,false);assert.equal(s.gateway.isOwner(owner),false)
+  assert.ok([404,503].includes((await s.request('/growth')).status))
+ }
+})
+test('existing owner key creates a guarded session; other owners cannot access imported draft packs',async t=>{
+ const s=await fixture(t),headers={origin:'https://ebenova.org','content-type':'application/json'}
+ assert.equal(s.gateway.isOwner(owner),true);assert.equal(s.gateway.isOwner('other@example.test'),false)
+ const html=await (await s.request('/growth')).text();assert.ok(html.includes('data-login-mode="insights"'));assert.ok(!html.includes('Staging access password'));assert.ok(html.includes('class="brand" href="/dashboard"'))
+ assert.equal((await s.request('/api/growth/state')).status,401)
+ const post=(body,extra={})=>s.request('/api/growth/login',{method:'POST',headers:{...headers,...extra},body:JSON.stringify(body)})
+ assert.equal((await post({apiKey:'owner-test-key-00000000'},{origin:'https://evil.test'})).status,403)
+ assert.equal((await post({password:'owner-test-key-00000000'})).status,401)
+ assert.equal((await post({apiKey:'wrong-test-key-00000000'})).status,401)
+ const login=await post({apiKey:'owner-test-key-00000000'});assert.equal(login.status,200)
+ const cookie=login.headers.get('set-cookie').split(';')[0],{csrf}=await login.json()
+ const state=await (await s.request('/api/growth/state',{headers:{cookie}})).json()
+ assert.equal(Object.keys(state.packs).length,7);assert.ok(Object.values(state.packs).every(p=>p.drafts.every(d=>d.status==='draft')))
+ assert.equal(state.aiEnabled,false);assert.equal(state.imageEnabled,false);assert.equal(state.distributionEnabled,false);assert.equal(state.scheduling.publishingEnabled,false)
+ const mutation=(path)=>s.request('/api/growth/'+path,{method:'POST',headers:{...headers,cookie,'x-csrf-token':csrf},body:'{}'})
+ assert.equal((await mutation('generate')).status,503);assert.equal((await mutation('images/generate')).status,503);assert.equal((await mutation('facebook/connection/check')).status,503)
+ assert.equal((await mutation('facebook/publish')).status,404)
+ const restored=await fixture(t,{dataPath:s.path});assert.equal(restored.gateway.available,true)
+})
+test('a valid Insights key for another owner is rejected and provider errors remain private',async t=>{
+ for(const authenticate of [async()=>({ok:true,owner:'other@example.test'}),async()=>{throw Error('private provider error')}]){
+  const s=await fixture(t,{authenticate}),r=await s.request('/api/growth/login',{method:'POST',headers:{origin:'https://ebenova.org','content-type':'application/json'},body:JSON.stringify({apiKey:'other-test-key-00000000'})})
+  assert.equal(r.status,401);assert.ok(!(await r.text()).includes('private'))
+ }
+})

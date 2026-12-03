@@ -143,7 +143,7 @@ function renderSchedules(){
   card.append(img,content);root.append(card)
  }
 }
-$('login-form').onsubmit=async event=>{event.preventDefault();try{const result=await api('login',{password:$('password').value});csrf=result.csrf;$('password').value='';await load();message('Internal staging workspace opened.')}catch(error){message(error.message)}}
+$('login-form').onsubmit=async event=>{event.preventDefault();try{const result=await api('login',{[document.body.dataset.loginMode==='insights'?'apiKey':'password']:$('password').value});csrf=result.csrf;$('password').value='';await load();message('Internal growth workspace opened.')}catch(error){message(error.message)}}
 $('logout').onclick=async()=>{try{await api('logout',{});location.reload()}catch(error){message(error.message)}}
 async function discoverSource(source){
   const key='growthDiscoveryPending-'+source,requestId=sessionStorage.getItem(key)||crypto.randomUUID()

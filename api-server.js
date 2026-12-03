@@ -36,6 +36,7 @@ import {
 } from './lib/account-deletion.js'
 import { loadEnv } from './lib/env.js'
 import { makeCorsMiddleware } from './lib/cors.js'
+import {createProductionGrowthGateway} from './lib/growth/production.js'
 import helmet from 'helmet'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -307,6 +308,8 @@ app.use(helmet({
 // monitor-creation payload (productContext capped at 2000 chars, keywords
 // capped per-plan). Anything bigger is either a malformed client or an
 // abuse attempt.
+const growthDesk=await createProductionGrowthGateway({env:process.env,authenticate})
+app.use(growthDesk.handle)
 app.use(express.json({ limit: '64kb', strict: true }))
 // FIX 9 — JSON parse error handler. Without this, a malformed body bubbles
 // up to the global handler and returns a 500 with the parser's raw error
@@ -559,6 +562,7 @@ app.get('/v1/me', async (req, res) => {
   res.json({
     success: true,
     email: auth.owner,
+    growthDeskAvailable: growthDesk.available&&growthDesk.isOwner(auth.owner),
     plan: auth.keyData.insightsPlan || 'starter',
     name: auth.keyData.name || '',
     isOnboarded,
