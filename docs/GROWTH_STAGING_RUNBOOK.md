@@ -10,7 +10,7 @@ The Chrome handover tab is signed in for 30 minutes. Later sign-ins use `GROWTH_
 
 Railway project: `Ebenova Insights Growth Staging` (`e66d82fa-8946-4b97-9b4d-cedfbb15a0d3`). Environment: `staging` (`5b93b0c9-1fc2-4d7a-8118-9b1e9b9b65f6`). Service: `insights-growth-staging` (`86cdcba0-86c6-45d1-9f8d-82c34d97350c`). Dedicated 500 MB volume `growth-staging-data` (`271215a9-3394-43c9-99c0-2e6f66187a0f`), mounted `/data`; exactly one us-west2 replica. State: `/data/growth/state.json`.
 
-Last verified deployed code: `a519a82f1017efff56c33cddfdcbcb7762c53a38`, deployment `536c31b0-2301-4159-ae6c-2ea7fa089f6a`, SUCCESS. The service is pinned, so later documentation commits do not deploy themselves.
+Last verified deployed code: `d357231654f318643c51874604e7100af0b9f449`, deployment `0c383094-d981-477d-be04-3aabf0dd8d88`, SUCCESS. The service is pinned, so later documentation commits do not deploy themselves.
 
 ## Use
 
@@ -34,7 +34,7 @@ Starting evidence is curated Ebenova information plus discovered aggregate resea
 
 ## Verification
 
-Full suite: 964 tests, 963 passed, zero failed, one pre-existing skip. Includes authentication/CSRF, source permission/PII screening, parsing/size/redirect/license/task changes, partial-source failure, queue ranking/limit/dismissal/freshness, exact saved opportunity binding, qualitative prompt projection, copy requirements, provider failure, concurrency, quota consistency, retained state and review version conflicts. No packages added.
+Full suite: 973 tests, 972 passed, zero failed, one pre-existing skip. Includes authentication/CSRF, source permission/PII screening, parsing/size/redirect/license/task changes, partial-source failure, queue ranking/limit/dismissal/freshness, exact saved opportunity binding, qualitative prompt projection, copy requirements, image provider/routing/gating/ledger/integrity checks, concurrency, quota consistency, retained state and review version conflicts. No packages added.
 
 Chrome: local synthetic provider fixture exercised generation, saved review and reload; 390 × 844 mobile viewport had no horizontal overflow. Hosted Chrome sign-in then showed the real Groq pack, three draft editors, source links, unverified-claim labels and attempt count 2/5.
 
@@ -49,6 +49,18 @@ Independent review completed; important findings fixed with regression tests. De
 Discovery freshness limit: unchanged source findings retain their original observedAt. After 90 days generation will stop until explicit refresh behavior is implemented, even if the underlying edition is still within its one-year validity. Do not reset storage/budgets to bypass this. The current source is content research, not an always-on complaint or sales-lead feed.
 
 ## Deployment and rollback
+
+### Social packages and image-provider preparation
+
+Saved drafts now expose channel-specific caption/hashtag/keyword/alt-text packages with retained source credits. Defaults are editorial choices: Facebook zero hashtags, LinkedIn two, Instagram three. They are not guaranteed ranking factors, a trend-discovery feed or platform-mandated counts. Keywords describe the content; alt text describes the proposed visual for accessibility. Operators must compare it with the actual image. The UI supports copying packages and reviewing/downloading private images. No social accounts are connected.
+
+Hosted verification: all nine existing drafts expose packages; old packs, source evidence and budgets are unchanged (text5/5, source2/3). `imageEnabled=false`, media attempts0/2; an authenticated image request returns503 before any reservation. No image API key was copied, created or stored; no paid image request was made. Production stayed at 82ea2088/main. The image workflow was exercised only with local synthetic providers, including a pre-existing graphic generated outside Insights, clearly labelled synthetic_test. It displayed via an authenticated image route and survived reload. Copy controls displayed success; clipboard contents were not independently confirmed in that browser check. Automated tests confirm package strings contain hashtags and source credits.
+
+Actual image generation needs a separate approved provider connection and cost allowance. Proposed configuration: `GROWTH_IMAGES_ENABLED=true` plus dedicated `GROWTH_IMAGE_API_KEY` only on this service. Neither is enabled/configured now. Fixed adapter: OpenAI `gpt-image-2`, one medium PNG at1024x1280, moderation auto, reviewed endpoint only, no external image URLs, no fallback/retry. All image calls use the named `growth_social_image` router task with its isolated provider catalog after durable reservation. Two attempts total are enforced; this is a request cap, not a guaranteed dollar cap. Provider organization eligibility and real-image quality remain unverified.
+
+Media state is in the existing JSON ledger; PNG files live in `/data/growth/images`. Interrupted/failed attempts remain spent. Private image reads check length/hash and PNG structure/CRC/bounded decoded pixels. Only noninterlaced PNG encodings are accepted; an unsupported response fails closed and is not retried. Caption/visual changes mark images stale; status-only review changes preserve reuse. Generated proposals require human review and never publish. Independent review found and regression-tested status-only invalidation and malformed-PNG acceptance, then cleared both fixes and router alignment.
+
+To keep media off, leave the two image variables absent/off; saved packages remain usable. Before enabling, review credential scope, estimated per-image cost, request allowance and approval flow. Do not enable more text requests by resetting existing state. Rollback can repin only this staging service to a519a82; preserve the volume and media ledger/files. Earlier code ignores the added ledger, so avoid old-version mutations during rollback and retain a state copy before resuming newer code.
 
 Use the feature branch `feat/insights-growth-drafts`; never repoint production Insights or Front Desk at this staging service. Start command is `node growth-staging.js`; the legacy launcher is also guarded to run only this entry point if explicitly given `GROWTH_STAGE_MODE=staging`. No Redis, Stripe, Resend, Twilio or publishing credentials exist on this service.
 
