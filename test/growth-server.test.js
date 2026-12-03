@@ -33,6 +33,20 @@ async function server(t,{live=true,discover,facebook,scheduling=false,signalPipe
   return {request,cookie,csrf,post,calls:()=>calls,store}
 }
 
+test('campaign readiness stays authenticated and public preview serves only reviewed assets',async t=>{
+ const s=await server(t,{live:false,scheduling:true})
+ assert.equal((await s.request('/api/growth/state')).status,401)
+ const state=await (await s.request('/api/growth/state',{headers:{cookie:s.cookie}})).json()
+ assert.equal(state.readiness.publishing.enabled,false);assert.equal(state.readiness.content.reviewedFacebookDrafts,0)
+ assert.match(state.readiness.pilot.demoLink,/utm_source=facebook/)
+ const html=await (await s.request('/site-preview')).text()
+ assert.match(html,/insights-home-pilot.css/);assert.match(html,/growth-walkins-example.png/)
+ for(const file of ['insights-home-pilot.css','growth-pilot.css','images/growth-walkins-example.png'])assert.equal((await s.request('/'+file)).status,200)
+ assert.equal((await s.request('/images/private.png')).status,404)
+ assert.equal((await s.post('/api/growth/facebook/publish',{})).status,404)
+ const desk=await (await s.request('/growth')).text();assert.match(desk,/id="readiness"/);assert.match(desk,/id="campaign-brief"/)
+})
+
 test('source connection requires session, origin and CSRF; unconfigured workspaces stay disconnected',async t=>{
  let calls=0;const s=await server(t,{signalPipeline:{connect:async()=>{calls++;return {status:'complete'}}}}),path='/api/growth/signals/onet/connect'
  assert.equal((await s.request(path,{method:'POST',headers:{origin,'content-type':'application/json'},body:'{}'})).status,401)

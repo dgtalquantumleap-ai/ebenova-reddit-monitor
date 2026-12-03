@@ -13,6 +13,7 @@ function sources(parent,ids,evidence){
   const p=el('p','Sources: '+ids.map(id=>evidence.find(item=>item.id===id)?.title||id).join('; '),'sources');parent.append(p)
 }
 function render(){
+  renderReadiness()
   $('signal-pilot').hidden=!state.signalPipelineEnabled
   const signal=state.signalConnection
   $('signal-status').textContent=signal?`${signal.status} · ${signal.source}. ${signal.status==='complete'?'A separate three-channel pack is saved as drafts with source credits.':signal.status==='running'?'Source check is in progress.':'The attempt is retained. No automatic retry or publication.'}`:'Not connected yet. One source check uses the existing discovery allowance; retries reuse the saved result.'
@@ -116,6 +117,19 @@ function render(){
   })
   renderSchedules()
   $('audit').replaceChildren(...state.audit.slice(-25).reverse().map(event=>el('li',`${event.at} · ${event.type}${event.status?' · '+event.status:''}`)))
+}
+function renderReadiness(){
+ const root=$('readiness'),r=state.readiness
+ root.replaceChildren()
+ if(!r)return
+ root.append(el('h2','Your campaign, at a glance'))
+ const grid=el('div',null,'readiness-grid')
+ const items=[['Evidence',`${r.sources.current} current source items`,r.sources.detail],['Content',`${r.content.reviewedFacebookDrafts} reviewed of ${r.content.facebookDrafts} Facebook drafts`,'Review the exact wording and image before approval.'],['Rehearsal',`${r.rehearsal.currentVerified} current verified · ${r.rehearsal.simulations} saved simulations`,r.rehearsal.detail],['Live publishing','Blocked · nothing will be published',r.publishing.detail]]
+ items.forEach(([title,value,detail],i)=>{const card=el('div',null,'readiness-item'+(i===3?' blocked':''));card.append(el('h3',title),el('strong',value),el('p',detail));grid.append(card)})
+ const next=el('div',null,'readiness-next'),link=el('a',r.nextStep.label);link.href='#'+r.nextStep.target
+ next.append(el('span','Next step'),link);root.append(grid,next)
+ const demo=el('a','Open the tracked Front Desk demo');demo.href=r.pilot.demoLink;demo.target='_blank';demo.rel='noopener noreferrer'
+ $('pilot-link').replaceChildren(demo);$('pilot-measurement').textContent=r.pilot.detail
 }
 function renderSchedules(){
  const root=$('schedules');root.replaceChildren()
