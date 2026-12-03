@@ -13,6 +13,11 @@ function sources(parent,ids,evidence){
   const p=el('p','Sources: '+ids.map(id=>evidence.find(item=>item.id===id)?.title||id).join('; '),'sources');parent.append(p)
 }
 function render(){
+  $('signal-pilot').hidden=!state.signalPipelineEnabled
+  const signal=state.signalConnection
+  $('signal-status').textContent=signal?`${signal.status} · ${signal.source}. ${signal.status==='complete'?'A separate three-channel pack is saved as drafts with source credits.':signal.status==='running'?'Source check is in progress.':'The attempt is retained. No automatic retry or publication.'}`:'Not connected yet. One source check uses the existing discovery allowance; retries reuse the saved result.'
+  $('signal-connect').disabled=!!signal&&signal.status!=='complete'
+  $('signal-connect').textContent=signal?.status==='complete'?'Open source-linked draft':'Check O*NET and prepare draft'
   const research=state.evidence.filter(item=>item.sourceKind==='licensed_research').sort((a,b)=>b.provenance.gapPct-a.provenance.gapPct)
   const completed=Object.values(state.discovery?.runs||{}).filter(run=>run.status==='complete').sort((a,b)=>b.result.at.localeCompare(a.result.at))
   $('discover').disabled=$('discover-context').disabled=(state.discovery?.attempts||0)>=3
@@ -51,8 +56,9 @@ function render(){
     const packTitle=pack.editorial?`Day ${pack.editorial.day} · ${pack.editorial.title}`:pack.opportunity?.title||'Campaign draft pack'
     const section=el('article',null,'pack');section.append(el('h3',packTitle),el('p',`${pack.createdAt.slice(0,16).replace('T',' ')} UTC · ${pack.model} · ${pack.synthetic?'Includes synthetic scenarios · ':''}Claims unverified · Review required`,'pack-meta'))
     if(pack.editorial)section.append(el('p','One-week editorial proposal · Facebook-first with optional channel adaptations. Day numbers suggest an order; no publication date is scheduled.','small'))
+    if(pack.signalConnectionId)section.append(el('p','Official-source pilot · template-prepared from O*NET occupational context and owned product facts. No observed complaint or buying intent; review the source credits and claims.','small'))
     if(pack.qualityChecks)section.append(el('p','Practical tip, demo link and copy-pattern checks passed. These checks do not independently verify claims.','small'))
-    pack.themes.forEach(theme=>{section.append(el('h3',theme.title),el('p',(theme.evidenceClass==='hypothetical'?'Hypothetical scenario · not observed demand: ':'Unverified AI interpretation: ')+theme.observation),el('p','Buyer hypothesis: '+theme.hypothesis));sources(section,theme.evidenceIds,pack.evidence)})
+    pack.themes.forEach(theme=>{section.append(el('h3',theme.title),el('p',(theme.evidenceClass==='hypothetical'?'Hypothetical scenario · not observed demand: ':'Unverified interpretation: ')+theme.observation),el('p','Buyer hypothesis: '+theme.hypothesis));sources(section,theme.evidenceIds,pack.evidence)})
     pack.drafts.forEach((draft,index)=>{
       const card=el('section',null,'draft'),label=el('label',`${draft.channel} · ${draft.title}${draft.evidenceClass==='hypothetical'?' · Hypothetical only':''}`),textarea=el('textarea')
       textarea.id=`draft-${pack.id}-${index}`;label.htmlFor=textarea.id;textarea.value=draft.body;textarea.maxLength=1500
@@ -153,6 +159,12 @@ async function discoverSource(source){
 }
 $('discover').onclick=()=>discoverSource('clikiti-salons-2026-q4')
 $('discover-context').onclick=()=>discoverSource('onet-salon-tasks-2026')
+$('signal-connect').onclick=async()=>{
+  if(state.signalConnection?.status==='complete'){showPackId=state.signalConnection.packId;render();$('packs').scrollIntoView({behavior:'smooth'});return}
+  const key='growthOnetConnection',requestId=sessionStorage.getItem(key)||crypto.randomUUID();sessionStorage.setItem(key,requestId);$('signal-connect').disabled=true
+  message('Checking the fixed official source and preparing one credited draft pack. No publishing or provider generation.')
+  try{const result=await api('signals/onet/connect',{requestId});showPackId=result.packId;await load();$('packs').scrollIntoView({behavior:'smooth'});message('Source-linked drafts ready for review. Existing seven-day content was not changed.')}catch(error){message(error.message);await load().catch(()=>{})}
+}
 $('generate-form').onsubmit=async event=>{
   event.preventDefault();const ids=[...document.querySelectorAll('input[name=evidence]:checked')].map(node=>node.value)
   if(!ids.length)return message('Select at least one evidence item.')

@@ -7,6 +7,7 @@ import {createImageWorkflow} from './lib/growth/image-workflow.js'
 import {createFacebookConnection} from './lib/growth/facebook-connection.js'
 import {createSchedulingWorkflow} from './lib/growth/scheduling.js'
 import {createEditorialImporter} from './lib/growth/editorial.js'
+import {createSignalPipeline} from './lib/growth/signal-pipeline.js'
 validateRuntime(process.env)
 const store=await createGrowthStore(process.env.GROWTH_DATA_PATH||'/data/growth/state.json')
 const workflow=createGrowthWorkflow({store})
@@ -14,6 +15,6 @@ const providerName=process.env.GROWTH_IMAGE_PROVIDER||'openai'
 const media=createImageWorkflow({store,directory:join(dirname(process.env.GROWTH_DATA_PATH||'/data/growth/state.json'),'images'),enabled:process.env.GROWTH_IMAGES_ENABLED==='true',providerName,key:providerName==='cloudflare'?process.env.GROWTH_CLOUDFLARE_AI_TOKEN:process.env.GROWTH_IMAGE_API_KEY,accountId:process.env.GROWTH_CLOUDFLARE_ACCOUNT_ID,spendApproved:process.env.GROWTH_IMAGE_SPEND_APPROVED==='true'})
 const facebook=createFacebookConnection({token:process.env.GROWTH_FACEBOOK_PAGE_TOKEN})
 const scheduler=createSchedulingWorkflow({store})
-const app=createGrowthApp({workflow,media,facebook,scheduler,editorialImport:createEditorialImporter({store}),password:process.env.GROWTH_ACCESS_PASSWORD,origin:process.env.GROWTH_ORIGIN,secureCookies:process.env.GROWTH_LOCAL_HTTP!=='true',liveEnabled:process.env.GROWTH_LIVE_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY})
+const app=createGrowthApp({workflow,media,facebook,scheduler,editorialImport:createEditorialImporter({store}),signalPipeline:createSignalPipeline({store,workflow}),password:process.env.GROWTH_ACCESS_PASSWORD,origin:process.env.GROWTH_ORIGIN,secureCookies:process.env.GROWTH_LOCAL_HTTP!=='true',liveEnabled:process.env.GROWTH_LIVE_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY})
 const server=app.listen(Number(process.env.PORT||3034),process.env.GROWTH_BIND||'0.0.0.0',()=>console.log('[growth] Draft-only staging ready; no collectors or distribution workers'))
 process.on('SIGTERM',()=>server.close(()=>process.exit(0)))
