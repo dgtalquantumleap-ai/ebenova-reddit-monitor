@@ -82,7 +82,7 @@ function render(){
           message('Preparing one image proposal. No automatic retry or publishing.')
           try{await api('images/generate',{requestId,packId:pack.id,index,version:pack.version});sessionStorage.removeItem(key);await load();message('Image saved for review. Nothing was published or sent.')}catch(error){message(error.message);await load().catch(()=>{});if(['complete','failed','interrupted'].includes(state?.media?.runs?.[requestId]?.status))sessionStorage.removeItem(key)}
         }
-        social.append(el('p',state.imageEnabled?`${state.media.attempts}/${state.imageAttemptLimit} image attempts used. Separate from text generation; request cap is not a dollar cap.`:'Live image generation is off. Provider connection and spending approval are still required.','small'),button);card.append(social)
+        social.append(el('p',state.imageEnabled?`${state.media.attempts}/${state.imageAttemptLimit} image attempts used. Separate from text generation; request cap is not a dollar cap.`:`Live image generation is switched off · ${state.media.attempts}/${state.imageAttemptLimit} attempts used. Branded templates remain available.`,'small'),button);card.append(social)
         if(content.graphic){
           const preview=el('button','Preview branded template','secondary'),template=el('div');preview.type='button'
           preview.onclick=()=>{
