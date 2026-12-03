@@ -88,3 +88,13 @@ test('persisted queue packs bind topic, identity and complete source set and can
   assert.ok(buildReviewQueue(state,now).items.length<=3)
   const long=structuredClone(pack);long.drafts[0].body=item.practicalTip+' x'.repeat(250)+' https://ebenova.net/#demo';assert.throws(()=>validateQueuePack(long,item),/length|500/i)
 })
+
+test('queue model input keeps full evidence IDs but excludes sampled numbers and supplies exact copy requirements',async()=>{
+  let captured;const {workflow}=await setup(async args=>{captured=JSON.parse(args.prompt);return {ok:false}})
+  await workflow.discover(actor,{requestId:'qualitative-input-001'});const item=(await workflow.state(actor)).reviewQueue.items[0]
+  await assert.rejects(workflow.generate(actor,{requestId:'qualitative-pack-001',opportunityId:item.id,evidenceIds:item.evidenceIds}))
+  assert.ok(!JSON.stringify(captured).includes('80%'));assert.ok(!JSON.stringify(captured).includes('sampleSize'))
+  assert.deepEqual(captured.copyRequirements.citeEverySource,item.evidenceIds)
+  assert.ok(captured.copyRequirements.exampleBody.includes(item.practicalTip));assert.ok(captured.copyRequirements.exampleBody.includes('https://ebenova.net/#demo'))
+  assert.match((await workflow.state(actor)).evidence.find(item=>item.sourceKind==='licensed_research').body,/80%/)
+})
