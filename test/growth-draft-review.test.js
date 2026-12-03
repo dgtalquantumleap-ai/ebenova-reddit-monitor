@@ -9,9 +9,44 @@ import {frontDeskWeek} from '../content/frontdesk-week-one.js'
 import {createDraftReviewWorkflow} from '../lib/growth/draft-review.js'
 import {validateReview} from '../lib/growth/draft-check-rules.js'
 import {routeAIWithProviders,routeAI} from '../lib/ai-router.js'
+import {createGrowthWorkflow} from '../lib/growth/workflow.js'
+import {createHash} from 'node:crypto'
 const actor={workspace:'ebenova-frontdesk',principal:'internal-operator'},now=()=> '2026-12-03T21:00:00.000Z'
 const draft={body:'Salon owners: Keep your opening hours easy to find. Ebenova Front Desk can answer business questions and capture callback requests. Try the demo: https://ebenova.net/#demo',evidenceIds:['owned-frontdesk'],reason:'Useful practical next step.'}
 const check={verdict:'no_material_issues',issues:[]}
+test('only the exact standalone demo URL is accepted, including ordinary sentence punctuation',async()=>{
+ for(const suffix of ['-other','?','?redirect=elsewhere','/next','#extra','%2Dother','@elsewhere.example','&extra=true']){
+  let calls=0;const s=await fixture(async()=>{calls++;return {ok:true,text:JSON.stringify({...draft,body:draft.body+suffix})}})
+  await assert.rejects(s.workflow.start(actor,s.input),/unavailable/);assert.equal(calls,1);assert.equal((await s.workflow.list(actor)).runs[0].checkAttempt,undefined)
+ }
+ for(const body of [draft.body,draft.body+'.',draft.body+'!',draft.body+'\nMore practical tips.','Try [the demo](https://ebenova.net/#demo).','Try “https://ebenova.net/#demo”.','Try **https://ebenova.net/#demo**.','Try _https://ebenova.net/#demo_.']){
+  const s=await fixture(async a=>({ok:true,text:JSON.stringify(a.task==='growth_draft_copy'?{...draft,body}:check)}));assert.equal((await s.workflow.start(actor,s.input)).status,'complete')
+ }
+})
+test('raw provider replies never reach saved state, including malformed draft and checker responses',async()=>{
+ for(const stage of ['success','draft','checker']){
+  const marker='PRIVATE-RAW-REPLY-SHOULD-NOT-PERSIST',s=await fixture(async a=>({ok:true,text:stage==='draft'||stage==='checker'&&a.task==='growth_check_copy'?marker:JSON.stringify(a.task==='growth_draft_copy'?draft:check)}))
+  if(stage==='success')await s.workflow.start(actor,s.input);else await assert.rejects(s.workflow.start(actor,s.input))
+  const disk=await readFile(s.path,'utf8');assert.ok(!disk.includes(marker));assert.ok(!disk.includes('rawDraft'));assert.ok(!disk.includes('rawCheck'))
+ }
+})
+test('legacy raw fields are scrubbed durably before an old-style state projection without resetting reservations or approval',async()=>{
+ const s=await fixture(),run=await s.workflow.start(actor,s.input)
+ await s.workflow.review(actor,{id:run.id,version:1,status:'reviewed',acknowledge:true,notes:'Checked sources and exact wording.'})
+ const original=JSON.parse(await readFile(s.path,'utf8')),legacy=structuredClone(original),entry=legacy.draftReviews.runs[s.input.requestId]
+ entry.rawDraft='PRIVATE-LEGACY-DRAFT';entry.rawCheck='PRIVATE-LEGACY-CHECK';await writeFile(s.path,JSON.stringify(legacy))
+ const reopened=await createGrowthStore(s.path,{now}),disk=JSON.parse(await readFile(s.path,'utf8'))
+ assert.deepEqual(disk,original)
+ const legacyProjection=JSON.stringify(await createGrowthWorkflow({store:reopened,now}).state(actor));assert.ok(!legacyProjection.includes('PRIVATE-LEGACY'));assert.ok(!legacyProjection.includes('rawDraft'));assert.ok(!legacyProjection.includes('rawCheck'))
+ const workflow=createDraftReviewWorkflow({store:reopened,enabled:true,now});assert.equal((await workflow.start(actor,s.input)).id,run.id);assert.equal((await workflow.list(actor)).runs[0].humanStatus,'reviewed')
+})
+test('a historical invalid demo fragment is preserved for inspection but cannot receive a new human review',async()=>{
+ const s=await fixture(),run=await s.workflow.start(actor,s.input),data=JSON.parse(await readFile(s.path,'utf8')),r=data.draftReviews.runs[s.input.requestId]
+ r.copy.body+='-other';r.copyHash=createHash('sha256').update(JSON.stringify(r.copy)).digest('hex');r.checkedHash=r.copyHash;await writeFile(s.path,JSON.stringify(data))
+ const store=await createGrowthStore(s.path,{now}),workflow=createDraftReviewWorkflow({store,enabled:true,now})
+ assert.equal((await workflow.list(actor)).runs[0].stale,true)
+ await assert.rejects(workflow.review(actor,{id:run.id,version:1,status:'reviewed',acknowledge:true,notes:'Checked exact text.'}),/demo link/)
+})
 test('current evidence changes block start, checker dispatch and human review',async()=>{
  for(const phase of ['start','checker','review']){
   let calls=0,s;const changed=async()=>s.store.transact(state=>{const id=state.packs[s.input.packId].drafts[s.input.index].evidenceIds[0];state.evidence=state.evidence.filter(e=>e.id!==id)})
