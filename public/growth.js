@@ -45,10 +45,12 @@ function render(){
     if(item.url){const a=el('a','View source');a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';card.append(a)}
     $('evidence').append(card)
   })
-  const packs=Object.values(state.packs).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))
+  const packs=Object.values(state.packs).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||(a.editorial?.day||0)-(b.editorial?.day||0))
   if(packs.length)$('packs').replaceChildren()
   packs.forEach(pack=>{
-    const section=el('article',null,'pack');section.append(el('h3',pack.opportunity?.title||'Campaign draft pack'),el('p',`${pack.createdAt.slice(0,16).replace('T',' ')} UTC · ${pack.model} · ${pack.synthetic?'Includes synthetic scenarios · ':''}Claims unverified · Review required`,'pack-meta'))
+    const packTitle=pack.editorial?`Day ${pack.editorial.day} · ${pack.editorial.title}`:pack.opportunity?.title||'Campaign draft pack'
+    const section=el('article',null,'pack');section.append(el('h3',packTitle),el('p',`${pack.createdAt.slice(0,16).replace('T',' ')} UTC · ${pack.model} · ${pack.synthetic?'Includes synthetic scenarios · ':''}Claims unverified · Review required`,'pack-meta'))
+    if(pack.editorial)section.append(el('p','One-week editorial proposal · Facebook-first with optional channel adaptations. Day numbers suggest an order; no publication date is scheduled.','small'))
     if(pack.qualityChecks)section.append(el('p','Practical tip, demo link and copy-pattern checks passed. These checks do not independently verify claims.','small'))
     pack.themes.forEach(theme=>{section.append(el('h3',theme.title),el('p',(theme.evidenceClass==='hypothetical'?'Hypothetical scenario · not observed demand: ':'Unverified AI interpretation: ')+theme.observation),el('p','Buyer hypothesis: '+theme.hypothesis));sources(section,theme.evidenceIds,pack.evidence)})
     pack.drafts.forEach((draft,index)=>{
@@ -104,7 +106,7 @@ function render(){
     })
     const brief=el('section',null,'draft');brief.append(el('h3','Website proposal · '+pack.websiteBrief.title),el('p',pack.websiteBrief.body));sources(brief,pack.websiteBrief.evidenceIds,pack.evidence);section.append(brief)
     if(pack.id===(showPackId||packs[0]?.id))$('packs').append(section)
-    else{const history=el('details');history.append(el('summary',`Earlier pack · ${pack.opportunity?.title||pack.createdAt.slice(0,16).replace('T',' ')}`),section);$('packs').append(history)}
+    else{const history=el('details');history.append(el('summary',pack.editorial?packTitle:`Earlier pack · ${pack.opportunity?.title||pack.createdAt.slice(0,16).replace('T',' ')}`),section);$('packs').append(history)}
   })
   renderSchedules()
   $('audit').replaceChildren(...state.audit.slice(-25).reverse().map(event=>el('li',`${event.at} · ${event.type}${event.status?' · '+event.status:''}`)))

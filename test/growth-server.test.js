@@ -8,6 +8,8 @@ import {createGrowthWorkflow} from '../lib/growth/workflow.js'
 import {createGrowthApp} from '../lib/growth/server.js'
 import {normalizeSalonResearch} from '../lib/growth/discovery.js'
 import {createSchedulingWorkflow} from '../lib/growth/scheduling.js'
+import {createEditorialImporter} from '../lib/growth/editorial.js'
+import {frontDeskWeek} from '../content/frontdesk-week-one.js'
 
 const password='test-only-access-password-000000000000'
 const origin='http://localhost:3000'
@@ -19,7 +21,7 @@ async function server(t,{live=true,discover,facebook,scheduling=false}={}){
   const fixture=structuredClone(sample)
   if(scheduling)fixture.drafts[1].visualBrief={format:'single_image',headline:'Answer questions while you work',concept:'A branded illustrative question card for salon owners.',altText:'An illustrative question card for salon owners.'}
   const workflow=createGrowthWorkflow({store,discover,generate:async()=>{calls++;return {ok:true,text:JSON.stringify(fixture),model:'synthetic-test'}}})
-  const app=createGrowthApp({workflow,password,origin,secureCookies:false,liveEnabled:live,facebook,scheduler:scheduling?createSchedulingWorkflow({store}):undefined})
+  const app=createGrowthApp({workflow,password,origin,secureCookies:false,liveEnabled:live,facebook,scheduler:scheduling?createSchedulingWorkflow({store}):undefined,editorialImport:createEditorialImporter({store})})
   const http=app.listen(0,'127.0.0.1');await new Promise(resolve=>http.once('listening',resolve))
   t.after(()=>new Promise(resolve=>http.close(resolve)))
   const url=`http://127.0.0.1:${http.address().port}`
@@ -30,6 +32,17 @@ async function server(t,{live=true,discover,facebook,scheduling=false}={}){
   const post=(path,body,headers={})=>request(path,{method:'POST',headers:{origin,cookie,'x-csrf-token':csrf,'content-type':'application/json',...headers},body:JSON.stringify(body)})
   return {request,cookie,csrf,post,calls:()=>calls,store}
 }
+
+test('editorial week import is protected, retry-safe, draft-only and does not use AI budget',async t=>{
+ const s=await server(t,{live:false}),path='/api/growth/editorial/import'
+ assert.equal((await s.request(path,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(frontDeskWeek)})).status,401)
+ assert.equal((await s.post(path,frontDeskWeek,{'x-csrf-token':''})).status,403)
+ assert.equal((await s.post(path,frontDeskWeek,{origin:'https://evil.test'})).status,403)
+ const r=await s.post(path,frontDeskWeek);assert.equal(r.status,200);const record=await r.json();assert.equal(record.packIds.length,7)
+ assert.deepEqual(await (await s.post(path,frontDeskWeek)).json(),record)
+ const state=await s.store.read();assert.equal(state.attempts,0);assert.equal(s.calls(),0);assert.equal(state.audit.filter(e=>e.type==='editorial.imported').length,1)
+ assert.ok(Object.values(state.packs).every(p=>p.drafts.every(d=>d.status==='draft')))
+})
 
 test('scheduling simulation requires session, origin, CSRF and strict commands; complete approved rehearsal sends nothing',async t=>{
  const s=await server(t,{scheduling:true}),base='/api/growth/facebook-simulation/'
