@@ -79,7 +79,7 @@ To enable the Cloudflare path only after account/allowance review and scoped-cre
 ```
 GROWTH_IMAGE_PROVIDER=cloudflare
 GROWTH_CLOUDFLARE_ACCOUNT_ID=<selected account ID>
-GROWTH_CLOUDFLARE_AI_TOKEN=<dedicated account-scoped Workers AI Run token>
+GROWTH_CLOUDFLARE_AI_TOKEN=<dedicated account-scoped Workers AI Read token>
 GROWTH_IMAGE_SPEND_APPROVED=true
 GROWTH_IMAGES_ENABLED=true
 ```
@@ -87,3 +87,5 @@ GROWTH_IMAGES_ENABLED=true
 Both enable switches and the dedicated token/account are required. The spend flag records operator approval; it is not a provider-side billing limit. The two-request cap is not a dollar cap. Cloudflare's shared free allocation and plan must be checked before inference; no paid upgrade or quota reset is implicit. Never substitute another app's broad API token. Default hosted configuration keeps these variables absent and live inference off; template previews still work. Disabling `GROWTH_IMAGES_ENABLED` stops new inference. Prior optional OpenAI configuration is preserved but is never a fallback for Cloudflare.
 
 Checks: 980 total, 979 passed, one existing skip, zero failures. One independent reviewer found the multiline compatibility issue; its persisted-state/API regression failed before the fix and passed afterward, followed by the full suite. Local Chrome loaded a private 1080x1350 template and its download/review controls. Clipboard UI reported success but clipboard contents were not independently confirmed. No live Cloudflare inference or credential was used in these tests. Hosted deployment/retention results are recorded after deployment below.
+
+The first hosted deployment2034828 failed startup: the legacy Nixpacks default was Node18.20.5, below Sharp's minimum20.9. The staging branch now declares Node22.x (supported by Nixpacks); its full suite was repeated on official checksum-verified Node22.23.5:980 total/979passed/one existing skip/zero failures. This engine declaration is not merged into main; production is unchanged. Roll back to d357231 if the new runtime fails; do not replay the failed2034828 image. No state or provider budget changes occurred during failed startup.

@@ -4,6 +4,7 @@
   "description": "Ebenova Insights — Reddit + Nairaland monitor service with HTTP API and MCP server",
   "main": "start-all.js",
   "type": "module",
+  "engines": {"node": "22.x"},
   "scripts": {
     "start": "node start-all.js",
     "start:actor": "node apify-actor.js",
