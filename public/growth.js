@@ -84,6 +84,11 @@ function render(){
         }
         social.append(el('p',state.imageEnabled?`${state.media.attempts}/${state.imageAttemptLimit} image attempts used. Separate from text generation; request cap is not a dollar cap.`:`Live image generation is switched off · ${state.media.attempts}/${state.imageAttemptLimit} attempts used. Branded templates remain available.`,'small'),button);card.append(social)
         if(content.graphic){
+          if(draft.channel==='facebook'&&state.scheduling){
+            const schedule=el('button','Prepare approval preview · simulation','secondary');schedule.type='button';schedule.disabled=draft.status!=='reviewed'
+            schedule.onclick=async()=>{if(textarea.value!==draft.body||select.value!==draft.status)return message('Save your review before preparing approval.');schedule.disabled=true;try{await api('facebook-simulation/prepare',{packId:pack.id,index,version:pack.version});await load();$('schedules').scrollIntoView({behavior:'smooth'});message('Exact preview saved. Approval and simulated scheduling are still required.')}catch(error){message(error.message);schedule.disabled=false}}
+            social.append(el('p','For scheduling, save this Facebook draft as reviewed first. A clean branded template will be frozen with its caption and credits.','small'),schedule)
+          }
           const preview=el('button','Preview branded template','secondary'),template=el('div');preview.type='button'
           preview.onclick=()=>{
             if(textarea.value!==draft.body)return message('Save your changes before previewing the template.')
@@ -101,7 +106,40 @@ function render(){
     if(pack.id===(showPackId||packs[0]?.id))$('packs').append(section)
     else{const history=el('details');history.append(el('summary',`Earlier pack · ${pack.opportunity?.title||pack.createdAt.slice(0,16).replace('T',' ')}`),section);$('packs').append(history)}
   })
+  renderSchedules()
   $('audit').replaceChildren(...state.audit.slice(-25).reverse().map(event=>el('li',`${event.at} · ${event.type}${event.status?' · '+event.status:''}`)))
+}
+function renderSchedules(){
+ const root=$('schedules');root.replaceChildren()
+ const jobs=state.scheduling?.jobs||[]
+ if(!jobs.length)root.append(el('p','No schedules yet. Save a Facebook draft as reviewed, then prepare its approval preview.'))
+ for(const j of [...jobs].reverse()){
+  const card=el('article',null,'schedule-card'),content=el('div'),img=el('img');img.src='/api/growth/facebook-simulation/images/'+j.id;img.alt=j.altText;img.loading='lazy'
+  content.append(el('span',j.status.replaceAll('_',' ')+' · SIMULATED','badge'),el('h3',j.page.name),el('p','Fixed Page ID: '+j.page.id,'small'),el('p',j.caption,'exact-caption'),el('p','Alt text: '+j.altText,'small'),el('p','Snapshot: '+j.snapshotHash.slice(0,16)+' · revision '+j.revision,'small'))
+  if(j.approval)content.append(el('p','Approved for '+new Date(j.approval.scheduledFor).toLocaleString()+' ('+Intl.DateTimeFormat().resolvedOptions().timeZone+')'),el('p',j.approval.scheduledFor+' UTC timestamp · exact content locked','small'))
+  if(j.lastError)content.append(el('p',j.lastError,'notice'))
+  if(j.verifiedAt)content.append(el('p','Simulator readback verified: '+j.verifiedAt,'small'))
+  const act=(text,action,extra={})=>{const b=el('button',text,'secondary');b.type='button';b.onclick=async()=>{b.disabled=true;try{await api('facebook-simulation/'+action,{id:j.id,revision:j.revision,...extra});await load();message('Simulation updated. No live post, message or ad was created.')}catch(error){message(error.message);await load().catch(()=>{})}};content.append(b,document.createTextNode(' '));return b}
+  if(j.status==='awaiting_approval'){
+   const form=el('form'),label=el('label','Schedule in your local timezone: '+Intl.DateTimeFormat().resolvedOptions().timeZone),time=el('input'),confirm=el('p','','small'),checkLabel=el('label',null,'check'),check=el('input'),submit=el('button','Approve exact preview · simulation')
+   time.type='datetime-local';time.required=true;time.id='schedule-time-'+j.id;label.htmlFor=time.id
+   const local=new Date(Date.now()+3600000);local.setMinutes(local.getMinutes()-local.getTimezoneOffset());time.value=local.toISOString().slice(0,16)
+   const update=()=>{const d=new Date(time.value);confirm.textContent=Number.isFinite(d.getTime())?'UTC confirmation: '+d.toISOString():'Choose a valid date and time.'};time.onchange=update;update()
+   check.type='checkbox';check.required=true;checkLabel.append(check,document.createTextNode('I reviewed the exact image, caption, credits, claims, rights and time above. Approve this simulation only.'))
+   form.append(label,time,confirm,el('p','Choose 10 minutes–30 days ahead. Editing the source requires fresh approval.','small'),checkLabel,submit)
+   form.onsubmit=async event=>{event.preventDefault();submit.disabled=true;try{await api('facebook-simulation/approve',{id:j.id,revision:j.revision,scheduledFor:new Date(time.value).toISOString(),acknowledge:check.checked});await load();message('Exact preview approved for a simulated schedule. Nothing was sent to Facebook.')}catch(error){message(error.message);submit.disabled=false}}
+   content.append(form)
+  }
+  if(j.status==='approved'){
+   act('Simulate successful scheduling','dispatch')
+   act('Simulate timeout after acceptance','dispatch',{scenario:'timeout_after_accept'})
+   act('Simulate rejection','dispatch',{scenario:'reject'})
+  }
+  if(['scheduled','uncertain','published_simulated'].includes(j.status))act('Reconcile simulated response','reconcile')
+  if(j.status==='scheduled')act('Simulate scheduled-time event','simulateDue')
+  if(['awaiting_approval','approved','scheduled'].includes(j.status))act('Cancel simulation','cancel')
+  card.append(img,content);root.append(card)
+ }
 }
 $('login-form').onsubmit=async event=>{event.preventDefault();try{const result=await api('login',{password:$('password').value});csrf=result.csrf;$('password').value='';await load();message('Internal staging workspace opened.')}catch(error){message(error.message)}}
 $('logout').onclick=async()=>{try{await api('logout',{});location.reload()}catch(error){message(error.message)}}

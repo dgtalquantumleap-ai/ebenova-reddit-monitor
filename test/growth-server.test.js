@@ -7,16 +7,19 @@ import {createGrowthStore} from '../lib/growth/store.js'
 import {createGrowthWorkflow} from '../lib/growth/workflow.js'
 import {createGrowthApp} from '../lib/growth/server.js'
 import {normalizeSalonResearch} from '../lib/growth/discovery.js'
+import {createSchedulingWorkflow} from '../lib/growth/scheduling.js'
 
 const password='test-only-access-password-000000000000'
 const origin='http://localhost:3000'
 const sample={themes:[{title:'Business questions',observation:'Ebenova handles business questions.',hypothesis:'Salon owners may need this support.',evidenceIds:['owned-frontdesk']}],drafts:['linkedin','facebook','instagram'].map(channel=>({channel,title:'Help while you work',body:'Explore an AI front desk for business questions and callback requests.',evidenceIds:['owned-frontdesk']})),websiteBrief:{title:'Explain integrations',body:'Explain supported booking connections and confirmation requirements.',evidenceIds:['owned-booking']}}
-async function server(t,{live=true,discover}={}){
+async function server(t,{live=true,discover,facebook,scheduling=false}={}){
   let calls=0
   const dir=await mkdtemp(join(tmpdir(),'growth-http-'))
   const store=await createGrowthStore(join(dir,'data.json'))
-  const workflow=createGrowthWorkflow({store,discover,generate:async()=>{calls++;return {ok:true,text:JSON.stringify(sample),model:'synthetic-test'}}})
-  const app=createGrowthApp({workflow,password,origin,secureCookies:false,liveEnabled:live})
+  const fixture=structuredClone(sample)
+  if(scheduling)fixture.drafts[1].visualBrief={format:'single_image',headline:'Answer questions while you work',concept:'A branded illustrative question card for salon owners.',altText:'An illustrative question card for salon owners.'}
+  const workflow=createGrowthWorkflow({store,discover,generate:async()=>{calls++;return {ok:true,text:JSON.stringify(fixture),model:'synthetic-test'}}})
+  const app=createGrowthApp({workflow,password,origin,secureCookies:false,liveEnabled:live,facebook,scheduler:scheduling?createSchedulingWorkflow({store}):undefined})
   const http=app.listen(0,'127.0.0.1');await new Promise(resolve=>http.once('listening',resolve))
   t.after(()=>new Promise(resolve=>http.close(resolve)))
   const url=`http://127.0.0.1:${http.address().port}`
@@ -27,6 +30,43 @@ async function server(t,{live=true,discover}={}){
   const post=(path,body,headers={})=>request(path,{method:'POST',headers:{origin,cookie,'x-csrf-token':csrf,'content-type':'application/json',...headers},body:JSON.stringify(body)})
   return {request,cookie,csrf,post,calls:()=>calls,store}
 }
+
+test('scheduling simulation requires session, origin, CSRF and strict commands; complete approved rehearsal sends nothing',async t=>{
+ const s=await server(t,{scheduling:true}),base='/api/growth/facebook-simulation/'
+ assert.equal((await s.request(base+'prepare',{method:'POST',headers:{origin,'content-type':'application/json'},body:'{}'})).status,401)
+ assert.equal((await s.post(base+'prepare',{}, {'x-csrf-token':''})).status,403)
+ assert.equal((await s.post(base+'prepare',{}, {origin:'https://evil.test'})).status,403)
+ const p=await (await s.post('/api/growth/generate',{requestId:'schedule-http',evidenceIds:['owned-frontdesk','owned-booking']})).json()
+ assert.equal((await s.post('/api/growth/packs/'+p.id,{version:p.version,index:1,body:sample.drafts[1].body,status:'reviewed'})).status,200)
+ assert.equal((await s.post(base+'prepare',{packId:p.id,index:1,version:2,pageId:'nigerian'})).status,400)
+ const j=await (await s.post(base+'prepare',{packId:p.id,index:1,version:2})).json()
+ assert.equal(j.status,'awaiting_approval')
+ assert.equal((await s.request(base+'images/'+j.id)).status,401)
+ const image=await s.request(base+'images/'+j.id,{headers:{cookie:s.cookie}});assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/png')
+ assert.equal((await s.post(base+'dispatch',{id:j.id,revision:j.revision})).status,400)
+ const a=await (await s.post(base+'approve',{id:j.id,revision:j.revision,scheduledFor:new Date(Date.now()+3600000).toISOString(),acknowledge:true})).json()
+ const r=await (await s.post(base+'dispatch',{id:j.id,revision:a.revision,scenario:'timeout_after_accept'})).json();assert.equal(r.status,'uncertain')
+ const verified=await (await s.post(base+'reconcile',{id:j.id,revision:r.revision})).json();assert.equal(verified.status,'scheduled')
+ const done=await (await s.post(base+'simulateDue',{id:j.id,revision:verified.revision})).json();assert.equal(done.status,'published_simulated')
+ const data=await (await s.request('/api/growth/state',{headers:{cookie:s.cookie}})).json()
+ assert.equal(data.scheduling.publishingEnabled,false);assert.equal(data.scheduling.mode,'simulation_only');assert.ok(!('provider' in data.scheduling));assert.ok(!('image' in data.scheduling.jobs[0]))
+ for(const path of ['/api/growth/publish','/api/growth/facebook/publish','/api/growth/ads'])assert.equal((await s.post(path,{})).status,404)
+})
+
+test('Facebook connection check is private, same-origin and CSRF guarded; it cannot publish',async t=>{
+ let checks=0
+ const facebook={status:()=>({configured:true,identityVerified:false,publishingEnabled:false}),check:async()=>{checks++;return {configured:true,identityVerified:true,publishingEnabled:false,page:{id:'1535057569681552',name:'Ebenova Front Desk'}}}}
+ const s=await server(t,{facebook})
+ assert.equal((await s.request('/api/growth/facebook/connection')).status,401)
+ assert.equal((await s.request('/api/growth/facebook/connection',{headers:{cookie:s.cookie}})).status,200)
+ assert.equal((await s.post('/api/growth/facebook/connection/check',{}, {'x-csrf-token':''})).status,403)
+ assert.equal((await s.post('/api/growth/facebook/connection/check',{}, {origin:'https://evil.test'})).status,403)
+ assert.equal(checks,0)
+ assert.equal((await s.post('/api/growth/facebook/connection/check',{pageId:'other'})).status,400)
+ const checked=await s.post('/api/growth/facebook/connection/check',{})
+ assert.equal(checked.status,200);assert.equal((await checked.json()).publishingEnabled,false);assert.equal(checks,1)
+ assert.equal((await s.post('/api/growth/facebook/publish',{})).status,404)
+})
 
 test('only health is public; authenticated staging state excludes secrets and enables no distribution',async t=>{
   const s=await server(t)
