@@ -11,5 +11,10 @@
 .campaign-brief h3{margin-bottom:10px}
 .campaign-brief p,.campaign-brief li{font-size:14px}
 .campaign-brief a{overflow-wrap:anywhere}
+.ai-copy-panel{margin-top:24px;padding-top:24px;border-top:2px solid var(--teal)}
+.ai-copy-panel>h3{font:22px/1.3 Georgia,serif}.ai-copy-result{margin-top:20px;padding:20px;background:#edf2ec;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
+.ai-copy-result textarea{background:#fffdf8}.ai-copy-result h4{margin-bottom:8px}.ai-copy-result form{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+.ai-copy-finding{margin:16px 0;padding:16px;border-left:3px solid var(--amber);background:#fff8e9}.ai-copy-finding blockquote{margin:12px 0;font-style:italic}.ai-copy-result button{margin:10px 8px 0 0}
+@media(max-width:550px){.ai-copy-result,.ai-copy-finding{padding:12px}.ai-copy-panel button{width:100%}}
 @media(max-width:980px){.readiness-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:550px){.readiness-grid{grid-template-columns:1fr}.campaign-brief{padding:18px}}

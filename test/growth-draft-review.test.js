@@ -8,10 +8,30 @@ import {createEditorialImporter} from '../lib/growth/editorial.js'
 import {frontDeskWeek} from '../content/frontdesk-week-one.js'
 import {createDraftReviewWorkflow} from '../lib/growth/draft-review.js'
 import {validateReview} from '../lib/growth/draft-check-rules.js'
-import {routeAIWithProviders} from '../lib/ai-router.js'
+import {routeAIWithProviders,routeAI} from '../lib/ai-router.js'
 const actor={workspace:'ebenova-frontdesk',principal:'internal-operator'},now=()=> '2026-12-03T21:00:00.000Z'
 const draft={body:'Salon owners: Keep your opening hours easy to find. Ebenova Front Desk can answer business questions and capture callback requests. Try the demo: https://ebenova.net/#demo',evidenceIds:['owned-frontdesk'],reason:'Useful practical next step.'}
 const check={verdict:'no_material_issues',issues:[]}
+test('current evidence changes block start, checker dispatch and human review',async()=>{
+ for(const phase of ['start','checker','review']){
+  let calls=0,s;const changed=async()=>s.store.transact(state=>{const id=state.packs[s.input.packId].drafts[s.input.index].evidenceIds[0];state.evidence=state.evidence.filter(e=>e.id!==id)})
+  s=await fixture(async a=>{calls++;if(phase==='checker')await changed();return {ok:true,text:JSON.stringify(a.task==='growth_draft_copy'?draft:check)}})
+  if(phase==='start')await changed()
+  if(phase!=='review'){await assert.rejects(s.workflow.start(actor,s.input));assert.equal(calls,phase==='start'?0:1)}
+  else{const run=await s.workflow.start(actor,s.input);await changed();assert.equal((await s.workflow.list(actor)).runs[0].stale,true);await assert.rejects(s.workflow.review(actor,{id:run.id,version:1,status:'reviewed',acknowledge:true,notes:'Checked sources carefully.'}))}
+ }
+})
+test('Growth dispatch rejects unpriced effective models and nonofficial checker endpoint before network',async()=>{
+ const saved={DEEPSEEK_BASE_URL:process.env.DEEPSEEK_BASE_URL,DEEPSEEK_MODEL:process.env.DEEPSEEK_MODEL,GROQ_FAST_MODEL:process.env.GROQ_FAST_MODEL},original=globalThis.fetch;let calls=0
+ globalThis.fetch=async()=>{calls++;throw Error('Network must not run')}
+ try{
+  process.env.DEEPSEEK_BASE_URL='https://alternate.example.test'
+  let r=await routeAI({task:'growth_check_copy',prompt:'synthetic'});assert.equal(r.error,'Growth provider configuration is not approved');assert.equal(calls,0)
+  delete process.env.DEEPSEEK_BASE_URL;process.env.DEEPSEEK_MODEL='other-priced-model'
+  r=await routeAI({task:'growth_check_copy',prompt:'synthetic'});assert.equal(r.error,'Growth provider configuration is not approved')
+  process.env.GROQ_FAST_MODEL='other-model';r=await routeAI({task:'growth_draft_copy',prompt:'synthetic'});assert.equal(r.error,'Growth provider configuration is not approved');assert.equal(calls,0)
+ }finally{globalThis.fetch=original;for(const [k,v]of Object.entries(saved))if(v===undefined)delete process.env[k];else process.env[k]=v}
+})
 async function fixture(generate=async args=>({ok:true,text:JSON.stringify(args.task==='growth_draft_copy'?{...draft,evidenceIds:JSON.parse(args.prompt).evidence.map(e=>e.id)}:check)}),enabled=true){
  const path=join(await mkdtemp(join(tmpdir(),'growth-review-')),'state.json'),store=await createGrowthStore(path,{now});await createEditorialImporter({store,now})(actor,frontDeskWeek)
  const before=await store.read(),pack=Object.values(before.packs).find(p=>p.editorial.day===1)
