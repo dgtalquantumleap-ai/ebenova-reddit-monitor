@@ -1,0 +1,16 @@
+# Social image packages implementation plan
+
+Goal: Insights itself prepares a saved caption, relevant hashtags, keywords, alt text and image request together for review. Staging only. No social account connection, posting, outreach, subscriptions, live credentials or paid image calls are authorized by this implementation.
+
+Design: reuse saved evidence-bound drafts and visual briefs. Derive conservative channel metadata from a reviewed salon/barbershop vocabulary (Facebook zero hashtags, LinkedIn two, Instagram three). These are editorial defaults, not algorithm guarantees or a platform rule. Do not invent trending labels, location tags or hashtags unrelated to the target owners. Preserve required source credits when copying. Treat alt text as accessibility text, not hidden SEO stuffing. Existing five text-provider attempts remain untouched.
+
+Add a separate fixed OpenAI Image API adapter (gpt-image-2, one PNG, medium quality, 1024x1280 portrait). Live enable requires GROWTH_IMAGES_ENABLED=true and a dedicated GROWTH_IMAGE_API_KEY; both absent by default. No source credentials are copied. A separate durable two-attempt ceiling is a request cap, not a guaranteed dollar cap. Reserve before provider access, no automatic retry/fallback; interrupted/uncertain requests remain spent. No user-supplied URLs or model overrides. Fetch base64 only, never remote provider URLs. Validate PNG, bounded response size and private authenticated asset serving. Bind assets to saved draft version/content hash and reject stale inputs; reopening the same result does not call the provider. Changed drafts label older images stale. Save assets atomically on the staging volume and verify digests on read. Generated images always require human review and cannot trigger publication.
+
+UI: social-package block on each saved draft: keywords, hashtags, copy caption including credits, copy alt text, image status/preview and Generate image button only when configured. Keep image generation disabled in hosted staging until the user approves a provider connection and budget. No generation credentials in the browser or state response.
+
+## Tasks
+- [ ] RED/GREEN tests for relevant metadata, attribution, fixed provider endpoint, safe PNG contract, no credential leakage, gated requests, cap, concurrent duplicates, stale/version conflicts, file integrity and restart.
+- [ ] Implement social-package.js, image-provider.js and image-workflow.js; integrate validated optional media ledger in store, authenticated API, runtime and UI.
+- [ ] Full regression suite and independent review; synthetic local API/browser image check and hosted disabled-provider check. Deploy only isolated staging, preserving existing drafts, quotas, production and demo.
+
+Provider/marketing research: OpenAI Image API supports fixed image generation and base64 PNG responses; Meta warns against unrelated captions and hashtag stuffing; LinkedIn describes relevance and coherent text/images as recommendation factors. Sources: https://developers.openai.com/api/reference/resources/images/methods/generate; https://about.fb.com/news/2025/04/cracking-down-spammy-content-facebook/; https://www.linkedin.com/help/linkedin/answer/a1499047. No claim that keywords or hashtags ensure distribution.

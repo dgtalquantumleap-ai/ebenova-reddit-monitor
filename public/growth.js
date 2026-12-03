@@ -63,6 +63,27 @@ function render(){
       card.append(label,textarea,select,save,document.createTextNode(' '),copy);sources(card,draft.evidenceIds,pack.evidence);section.append(card)
       if(draft.visualBrief){card.append(el('h3','Visual brief · '+draft.visualBrief.format.replaceAll('_',' ')),el('p',draft.visualBrief.headline),el('p',draft.visualBrief.concept),el('p','Alt text: '+draft.visualBrief.altText,'small'),el('p','Planning only · no image has been generated.','small'))}
       if(pack.sourceCredits?.[index])card.append(el('p',pack.sourceCredits[index],'sources'))
+      const content=pack.socialPackages?.[index]
+      if(content){
+        const social=el('section',null,'social-package');social.append(el('h3','Social package'),el('p','Topics: '+content.keywords.join(', '),'small'),el('p',content.hashtags.length?'Suggested hashtags: '+content.hashtags.join(' '):'No hashtags suggested for this Facebook draft.','small'),el('p',content.reachNotice,'small'))
+        const copyCaption=el('button','Copy caption + hashtags','secondary'),copyAlt=el('button','Copy alt text','secondary');copyCaption.type=copyAlt.type='button'
+        copyCaption.onclick=async()=>{if(textarea.value!==draft.body)return message('Save your draft changes before copying the social package.');try{await navigator.clipboard.writeText(content.caption);message('Caption, hashtags and source credits copied. Nothing was published.')}catch{message('Clipboard unavailable; use the saved caption and credits.')}}
+        copyAlt.disabled=!content.altText;copyAlt.onclick=async()=>{try{await navigator.clipboard.writeText(content.altText);message('Alt text copied. Confirm it describes the final image.')}catch{message('Clipboard unavailable.')}}
+        social.append(copyCaption,document.createTextNode(' '),copyAlt)
+        const assets=Object.values(state.media?.assets||{}).filter(asset=>asset.packId===pack.id&&asset.index===index).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),current=assets.find(asset=>asset.sourceHash===content.sourceHash)
+        if(current){const img=el('img');img.src='/api/growth/images/'+current.id;img.alt=content.altText;img.loading='lazy';social.append(img,el('p',`${current.provider==='synthetic_test'?'Synthetic test image · ':''}Image proposal · review required. Check spelling, claims, brand and alt text. Downloading does not publish.`,'small'));const download=el('a','Download image');download.href=img.src;download.download='ebenova-'+draft.channel+'-'+current.id+'.png';social.append(download)}
+        else if(assets.length)social.append(el('p','A previous image belongs to an older draft. Review it against the current copy before reuse.','small'))
+        const button=el('button',current?'Image already prepared':'Generate image');button.type='button';button.dataset.imageAction='true'
+        button.disabled=!!current||!content.hasVisualBrief||!state.imageEnabled||(state.media?.attempts||0)>=state.imageAttemptLimit||Object.values(state.media?.runs||{}).some(run=>run.status==='running')
+        button.onclick=async()=>{
+          if(textarea.value!==draft.body)return message('Save your draft changes before generating its image.')
+          const key=`growthImagePending-${pack.id}-${index}-${pack.version}`,requestId=sessionStorage.getItem(key)||crypto.randomUUID();sessionStorage.setItem(key,requestId)
+          for(const node of document.querySelectorAll('[data-image-action]'))node.disabled=true
+          message('Preparing one image proposal. No automatic retry or publishing.')
+          try{await api('images/generate',{requestId,packId:pack.id,index,version:pack.version});sessionStorage.removeItem(key);await load();message('Image saved for review. Nothing was published or sent.')}catch(error){message(error.message);await load().catch(()=>{});if(['complete','failed','interrupted'].includes(state?.media?.runs?.[requestId]?.status))sessionStorage.removeItem(key)}
+        }
+        social.append(el('p',state.imageEnabled?`${state.media.attempts}/${state.imageAttemptLimit} image attempts used. Separate from text generation; request cap is not a dollar cap.`:'Live image generation is off. Provider connection and spending approval are still required.','small'),button);card.append(social)
+      }
     })
     const brief=el('section',null,'draft');brief.append(el('h3','Website proposal · '+pack.websiteBrief.title),el('p',pack.websiteBrief.body));sources(brief,pack.websiteBrief.evidenceIds,pack.evidence);section.append(brief)
     if(pack.id===(showPackId||packs[0]?.id))$('packs').append(section)

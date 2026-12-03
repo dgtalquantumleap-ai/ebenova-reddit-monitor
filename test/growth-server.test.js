@@ -78,6 +78,7 @@ test('end-to-end evidence selection, generation, reload and conflict-safe review
 
 test('disabled live generation fails closed before provider use and storage reservations',async t=>{
   const s=await server(t,{live:false})
+  assert.equal((await s.post('/api/growth/images/generate',{requestId:'images-disabled'})).status,503)
   assert.equal((await s.post('/api/growth/generate',{requestId:'request-0001',evidenceIds:['owned-frontdesk']})).status,503)
   assert.equal(s.calls(),0);assert.equal((await s.store.read()).attempts,0)
 })
