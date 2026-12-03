@@ -70,6 +70,7 @@ function render(){
       save.onclick=async()=>{save.disabled=true;try{await api('packs/'+pack.id,{version:pack.version,index,body:textarea.value,status:select.value});await load();message('Review saved. Content has not been published or sent.')}catch(error){message(error.message);save.disabled=false}}
       copy.onclick=async()=>{try{await navigator.clipboard.writeText(textarea.value+(pack.sourceCredits?.[index]?'\n\n'+pack.sourceCredits[index]:''));message('Draft copied with required research credits. Review every claim before using it.')}catch{message('Copy the draft and the source-credit line below it together.')}}
       card.append(label,textarea,select,save,document.createTextNode(' '),copy);sources(card,draft.evidenceIds,pack.evidence);section.append(card)
+      renderAICopies(card,pack,index,textarea)
       if(draft.visualBrief){card.append(el('h3','Visual brief · '+draft.visualBrief.format.replaceAll('_',' ')),el('p',draft.visualBrief.headline),el('p',draft.visualBrief.concept),el('p','Proposed alt text: '+draft.visualBrief.altText,'small'),el('p','Review the final image against this brief before using it.','small'))}
       if(pack.sourceCredits?.[index])card.append(el('p',pack.sourceCredits[index],'sources'))
       const content=pack.socialPackages?.[index]
@@ -117,6 +118,47 @@ function render(){
   })
   renderSchedules()
   $('audit').replaceChildren(...state.audit.slice(-25).reverse().map(event=>el('li',`${event.at} · ${event.type}${event.status?' · '+event.status:''}`)))
+}
+function renderAICopies(card,pack,index,originalEditor){
+ const ledger=state.draftReview
+ if(!ledger)return
+ const panel=el('section',null,'ai-copy-panel'),runs=ledger.runs.filter(r=>r.snapshot.packId===pack.id&&r.snapshot.index===index),current=runs.find(r=>r.snapshot.version===pack.version)
+ panel.append(el('h3','Draft with Groq · check with DeepSeek'),el('p','Creates a separate copy using the saved text and cited sources. The check is advisory; you must review the exact copy. Originals stay in place.','small'))
+ const busy=ledger.runs.some(r=>['drafting','checking'].includes(r.status)),button=el('button','Draft and check a copy','secondary')
+ button.type='button';button.disabled=!ledger.enabled||ledger.attempts>=ledger.attemptLimit||busy||!!current
+ const key='growthAICopy-'+pack.id+'-'+index+'-'+pack.version
+ button.onclick=async()=>{
+  if(originalEditor.value!==pack.drafts[index].body)return message('Save or discard your original edits before creating a copy.')
+  const requestId=sessionStorage.getItem(key)||crypto.randomUUID();sessionStorage.setItem(key,requestId);button.disabled=true
+  message('Groq is drafting a separate copy, then DeepSeek will check it. You can refresh later; retries reuse the saved attempt.')
+  try{await api('draft-reviews/start',{requestId,packId:pack.id,index,version:pack.version});await load();sessionStorage.removeItem(key);message('AI copy and advisory check saved. Human review is still required.')}
+  catch(error){message(error.message);await load().catch(()=>{});if(state?.draftReview?.runs.some(r=>r.requestId===requestId&&!['drafting','checking'].includes(r.status)))sessionStorage.removeItem(key)}
+ }
+ panel.append(button,el('p',ledger.enabled?`${ledger.attempts}/${ledger.attemptLimit} copy runs used · checker budget US$${ledger.budgetUSD.toFixed(2)}. No automatic retries.`:'AI copies are disabled. Existing drafts and reviews remain available.','small'))
+ if(busy){const refresh=el('button','Refresh AI copy status','secondary');refresh.type='button';refresh.onclick=()=>load().catch(error=>message(error.message));panel.append(refresh)}
+ for(const run of [...runs].reverse()){
+  const result=el('article',null,'ai-copy-result');result.append(el('span',run.status+' · '+run.humanStatus,'badge'),el('p',`Source version ${run.snapshot.version} · ${run.at.slice(0,16).replace('T',' ')} UTC`,'small'))
+  if(run.stale)result.append(el('p','Source or evidence changed. This copy needs a fresh source review before it can be marked reviewed.','notice'))
+  if(run.failureCode)result.append(el('p','The attempt stopped ('+run.failureCode.replaceAll('_',' ')+'). Its allowance is retained; there is no automatic retry.','notice'))
+  if(run.copy){
+   const text=el('textarea');text.value=run.copy.body;text.readOnly=true;text.rows=6;text.setAttribute('aria-label','Separate '+run.snapshot.channel+' AI draft copy');result.append(text,el('p',run.sourceCredits||'Sources are listed below.','sources'));sources(result,run.copy.evidenceIds,run.snapshot.evidence)
+   const copy=el('button','Copy AI draft with credits','secondary');copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(run.copy.body+(run.sourceCredits?'\n\n'+run.sourceCredits:''));message('Copy copied. A model check is not permission to publish.')}catch{message('Copy the exact text and credits together.')}};result.append(copy)
+  }
+  if(run.check){
+   result.append(el('h4',run.check.issues.length?'Check: wording needs attention':'Check: no material issues found'),el('p','This is an AI assessment, not independent fact verification. Human approval is required.','small'))
+   for(const issue of run.check.issues){const item=el('div',null,'ai-copy-finding');item.append(el('strong',issue.severity+' · '+issue.category.replaceAll('_',' ')),el('blockquote',issue.quote),el('p',issue.reason));sources(item,issue.evidenceIds,run.snapshot.evidence);result.append(item)}
+   for(const suggestion of run.check.optionalSuggestions)result.append(el('p','Optional wording suggestion: '+suggestion,'small'))
+  }
+  if(run.status==='complete'&&!run.stale&&run.check?.humanApprovalRequired){
+   const form=el('form'),status=el('select'),notes=el('textarea'),ack=el('input'),ackLabel=el('label',null,'check'),save=el('button','Save human review')
+   status.setAttribute('aria-label','Human decision for AI copy');for(const value of ['reviewed','rejected']){const opt=el('option',value==='reviewed'?'Reviewed by me':'Reject this copy');opt.value=value;opt.selected=value===run.humanStatus;status.append(opt)}
+   notes.required=true;notes.minLength=8;notes.maxLength=1000;notes.rows=2;notes.placeholder='What did you verify or decide about the warnings?';notes.setAttribute('aria-label','Human review notes');notes.value=run.humanReview?.notes||''
+   ack.type='checkbox';ack.required=true;ackLabel.append(ack,document.createTextNode('I checked the exact copy, its sources and any warnings. This review does not publish or schedule it.'))
+   form.append(status,notes,ackLabel,save);form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{await api('draft-reviews/review',{id:run.id,version:run.version,status:status.value,acknowledge:ack.checked,notes:notes.value});await load();message('Your review is saved. Publishing remains disabled.')}catch(error){message(error.message);save.disabled=false}};result.append(form)
+  }
+  panel.append(result)
+ }
+ card.append(panel)
 }
 function renderReadiness(){
  const root=$('readiness'),r=state.readiness
