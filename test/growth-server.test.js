@@ -14,14 +14,14 @@ import {frontDeskWeek} from '../content/frontdesk-week-one.js'
 const password='test-only-access-password-000000000000'
 const origin='http://localhost:3000'
 const sample={themes:[{title:'Business questions',observation:'Ebenova handles business questions.',hypothesis:'Salon owners may need this support.',evidenceIds:['owned-frontdesk']}],drafts:['linkedin','facebook','instagram'].map(channel=>({channel,title:'Help while you work',body:'Explore an AI front desk for business questions and callback requests.',evidenceIds:['owned-frontdesk']})),websiteBrief:{title:'Explain integrations',body:'Explain supported booking connections and confirmation requirements.',evidenceIds:['owned-booking']}}
-async function server(t,{live=true,discover,facebook,scheduling=false}={}){
+async function server(t,{live=true,discover,facebook,scheduling=false,signalPipeline}={}){
   let calls=0
   const dir=await mkdtemp(join(tmpdir(),'growth-http-'))
   const store=await createGrowthStore(join(dir,'data.json'))
   const fixture=structuredClone(sample)
   if(scheduling)fixture.drafts[1].visualBrief={format:'single_image',headline:'Answer questions while you work',concept:'A branded illustrative question card for salon owners.',altText:'An illustrative question card for salon owners.'}
   const workflow=createGrowthWorkflow({store,discover,generate:async()=>{calls++;return {ok:true,text:JSON.stringify(fixture),model:'synthetic-test'}}})
-  const app=createGrowthApp({workflow,password,origin,secureCookies:false,liveEnabled:live,facebook,scheduler:scheduling?createSchedulingWorkflow({store}):undefined,editorialImport:createEditorialImporter({store})})
+  const app=createGrowthApp({workflow,password,origin,secureCookies:false,liveEnabled:live,facebook,signalPipeline,scheduler:scheduling?createSchedulingWorkflow({store}):undefined,editorialImport:createEditorialImporter({store})})
   const http=app.listen(0,'127.0.0.1');await new Promise(resolve=>http.once('listening',resolve))
   t.after(()=>new Promise(resolve=>http.close(resolve)))
   const url=`http://127.0.0.1:${http.address().port}`
@@ -32,6 +32,29 @@ async function server(t,{live=true,discover,facebook,scheduling=false}={}){
   const post=(path,body,headers={})=>request(path,{method:'POST',headers:{origin,cookie,'x-csrf-token':csrf,'content-type':'application/json',...headers},body:JSON.stringify(body)})
   return {request,cookie,csrf,post,calls:()=>calls,store}
 }
+
+test('campaign readiness stays authenticated and public preview serves only reviewed assets',async t=>{
+ const s=await server(t,{live:false,scheduling:true})
+ assert.equal((await s.request('/api/growth/state')).status,401)
+ const state=await (await s.request('/api/growth/state',{headers:{cookie:s.cookie}})).json()
+ assert.equal(state.readiness.publishing.enabled,false);assert.equal(state.readiness.content.reviewedFacebookDrafts,0)
+ assert.match(state.readiness.pilot.demoLink,/utm_source=facebook/)
+ const html=await (await s.request('/site-preview')).text()
+ assert.match(html,/insights-home-pilot.css/);assert.match(html,/growth-walkins-example.png/)
+ for(const file of ['insights-home-pilot.css','growth-pilot.css','images/growth-walkins-example.png'])assert.equal((await s.request('/'+file)).status,200)
+ assert.equal((await s.request('/images/private.png')).status,404)
+ assert.equal((await s.post('/api/growth/facebook/publish',{})).status,404)
+ const desk=await (await s.request('/growth')).text();assert.match(desk,/id="readiness"/);assert.match(desk,/id="campaign-brief"/)
+})
+
+test('source connection requires session, origin and CSRF; unconfigured workspaces stay disconnected',async t=>{
+ let calls=0;const s=await server(t,{signalPipeline:{connect:async()=>{calls++;return {status:'complete'}}}}),path='/api/growth/signals/onet/connect'
+ assert.equal((await s.request(path,{method:'POST',headers:{origin,'content-type':'application/json'},body:'{}'})).status,401)
+ assert.equal((await s.post(path,{}, {'x-csrf-token':''})).status,403)
+ assert.equal((await s.post(path,{}, {origin:'https://evil.test'})).status,403);assert.equal(calls,0)
+ assert.equal((await s.post(path,{})).status,200);assert.equal(calls,1)
+ const disconnected=await server(t);assert.equal((await disconnected.post(path,{})).status,503)
+})
 
 test('editorial week import is protected, retry-safe, draft-only and does not use AI budget',async t=>{
  const s=await server(t,{live:false}),path='/api/growth/editorial/import'

@@ -1,0 +1,11 @@
+.hero h1{max-width:16ch;font-size:clamp(42px,5.2vw,68px)}
+.steps{grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}
+.campaign{align-items:center}
+.campaign blockquote{margin:28px 0;padding:0 0 0 22px;border-left:2px solid #c8b384;font:24px/1.5 var(--display);max-width:35ch}
+.real-campaign{margin:0;max-width:440px;justify-self:end}
+.real-campaign img{display:block;width:100%;height:auto;border-radius:7px;border:1px solid #577469}
+.real-campaign figcaption{margin:14px 0 0;color:#d7e4d8;font-size:12px}
+.site-header nav{flex-wrap:wrap}
+@media(max-width:960px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.hero h1{font-size:53px}.campaign blockquote{font-size:22px}}
+@media(max-width:720px){.steps{grid-template-columns:1fr}.hero h1{font-size:clamp(40px,10vw,53px)}.site-header nav{justify-content:flex-start;gap:16px}.real-campaign{justify-self:start;max-width:440px;width:100%}.campaign blockquote{font-size:23px}}
+@media(max-width:380px){.site-header nav>a{font-size:11px}.button.small{padding:10px 12px}.actions .button{width:100%}}
