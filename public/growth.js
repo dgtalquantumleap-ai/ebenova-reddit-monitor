@@ -138,7 +138,7 @@ function renderAICopies(card,pack,index,originalEditor){
  if(busy){const refresh=el('button','Refresh AI copy status','secondary');refresh.type='button';refresh.onclick=()=>load().catch(error=>message(error.message));panel.append(refresh)}
  for(const run of [...runs].reverse()){
   const result=el('article',null,'ai-copy-result');result.append(el('span',run.status+' · '+run.humanStatus,'badge'),el('p',`Source version ${run.snapshot.version} · ${run.at.slice(0,16).replace('T',' ')} UTC`,'small'))
-  if(run.stale)result.append(el('p','Source or evidence changed. This copy needs a fresh source review before it can be marked reviewed.','notice'))
+  if(run.stale)result.append(el('p','The source, evidence or demo link needs attention. This copy cannot receive a new review until the issue is resolved.','notice'))
   if(run.failureCode)result.append(el('p','The attempt stopped ('+run.failureCode.replaceAll('_',' ')+'). Its allowance is retained; there is no automatic retry.','notice'))
   if(run.copy){
    const text=el('textarea');text.value=run.copy.body;text.readOnly=true;text.rows=6;text.setAttribute('aria-label','Separate '+run.snapshot.channel+' AI draft copy');result.append(text,el('p',run.sourceCredits||'Sources are listed below.','sources'));sources(result,run.copy.evidenceIds,run.snapshot.evidence)
