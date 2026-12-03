@@ -1,0 +1,23 @@
+name = "ebenova-growth-production-backups"
+main = "workers/growth-backups.js"
+compatibility_date = "2026-12-03"
+account_id = "378ad8d81693c5b1c780468ea1adeb1b"
+workers_dev = true
+[vars]
+SCOPE = "production"
+RECOVERY_KEY_ID = "c06e94e451b3b69ff53eded575367362f20e4adbb501e9e657072c7988907f27"
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "ebenova-growth-production-backups"
+[triggers]
+crons = ["0 9 * * *"]
+[env.staging]
+name = "ebenova-growth-staging-backups"
+[env.staging.vars]
+SCOPE = "staging"
+RECOVERY_KEY_ID = "c06e94e451b3b69ff53eded575367362f20e4adbb501e9e657072c7988907f27"
+[[env.staging.r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "ebenova-growth-staging-backups"
+[env.staging.triggers]
+crons = []
