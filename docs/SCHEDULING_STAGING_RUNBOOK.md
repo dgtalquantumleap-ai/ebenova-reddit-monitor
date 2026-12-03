@@ -27,3 +27,11 @@ Rollback: stop the isolated staging service or redeploy prior build `0d642a8f-43
 
 ## Deferred live integration
 After Meta restores access: use a Page-only approved token; verify exact Page identity/permissions; separately implement the actual scheduling and media transport, provider status/cancellation, real delivery evidence, ambiguous-request reconciliation and appropriate production storage. The simulator's correlation/readback guarantees must not be assumed to be supported by Meta. Live publishing still needs explicit release authorization.
+
+## Hosted release evidence
+- Tested code: `2d4e642dfff1a0052ebd485fabc1fdd8b95df866` on the isolated staging branch, PR #98 remains unmerged.
+- Railway staging deployment: `3015561f-377a-49c6-8d94-3b2df50b7734`, environment `5b93b0c9-1fc2-4d7a-8118-9b1e9b9b65f6` only. Original live-connect request was rejected for possible all-environment scope; the accepted path staged one source change in this exact staging environment and committed only that patch.
+- Hosted session/auth, private preview PNG, explicit approval, accepted-response timeout, reconciliation, repeated dispatch returning the same simulated post, simulated due event and cancellation all passed.
+- Completion fixture `5b2ad7ae-03f9-4642-82a5-879b09b20825`: `published_simulated`. Cancellation fixture `9fee33c3-0f3c-4d0d-99e2-9b7a6b6047c6`: `cancelled`.
+- Two existing saved Facebook drafts were marked reviewed with their copy unchanged for this rehearsal. Text/image/discovery attempt counters unchanged. No model generation, real Facebook write, email, ads or paid action was invoked. Real publish/ads endpoints returned 404 and `publishingEnabled=false`.
+- Chrome local synthetic UI exercised exact-preview acknowledgement, timed approval, timeout, reconcile and cancellation; caption credits, PNG, alt text and UTC confirmation were visible.
