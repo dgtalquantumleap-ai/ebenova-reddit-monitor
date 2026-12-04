@@ -25,6 +25,13 @@ No credential was created or copied. `/integrations/frontdesk/results` returns 4
 
 Tests used a simulated upstream `paidCheckout` implementation. They do not establish a real Stripe sandbox payment, actual producer deployment or live business outcome.
 
+### Hosted release evidence
+Draft PR [#107](https://github.com/dgtalquantumleap-ai/ebenova-reddit-monitor/pull/107), stacked on outcome-tracking PR #106. Code pin `2c2323a25eb9a0c45efe81b2937ae0be6fd01120`; isolated staging deployment `e356bde7-0a93-4077-9a31-c1ef24d8dfdd` succeeded. Hosted checks finished at `2026-12-04T02:48:46.646Z` (December 3 Alberta time).
+
+Read-only before/after comparison confirms the entire prior protected state and all three complete profiles are unchanged: 11 saved packs, original seven editorial posts, nine profile proposals, synthetic campaign tracking and prior budgets/audits preserved. Closed receiver returns 404; unauthenticated results summary returns 401 and authenticated unconfigured summary returns 503. Publishing remains disabled. No provider API requests, new events or customer actions were made.
+
+Production deployment identities remained unchanged during release: Insights `2dfa4a47-4290-47b9-9fe3-2f08db56f0bb`, Canada Front Desk `3c9e4983-fbb4-49f0-830d-adc8e8fbba79`, FieldOps/demo `1edc8ea7-7ee9-4571-9c5b-e116831540da`. No pending patches exist on those services.
+
 ## Still required for authoritative production results
 1. Read-only verification of the exact internal Front Desk workspace and provider account/mode. FieldOps Emmanuel's business ID 5 is a different namespace; do not substitute it for a pilot workspace UUID.
 2. Source deployment implementing durable post-commit outbox plus saved-envelope retries and reconciliation. Existing Canada source pin inspected: `a151d72d0964d523ce8e46ea9103fe9929772462`; do not modify master assuming it contains that pilot code.
