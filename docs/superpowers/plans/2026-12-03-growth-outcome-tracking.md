@@ -19,4 +19,4 @@
 - [x] Implement tracking module and store validation; GREEN focused suite.
 - [x] RED HTTP tests; wire staging-only commands and truthful rehearsal UI; browser checks.
 - [x] Full tests, independent review and important corrections; prepare stacked draft PR.
-- [ ] Deploy exact tested commit to isolated staging; rehearse and replay synthetic journey, compare all prior records and production pin; document rollback and remaining live connection.
+- [x] Deploy exact tested commit to isolated staging; rehearse and replay synthetic journey, compare all prior records and production pin; document rollback and remaining live connection.
