@@ -23,9 +23,12 @@ const facebook=createFacebookConnection({token:process.env.GROWTH_FACEBOOK_PAGE_
 const scheduler=createSchedulingWorkflow({store})
 const draftReview=createDraftReviewWorkflow({store,enabled:process.env.GROWTH_DRAFT_CHECK_ENABLED==='true'&&!!process.env.GROQ_API_KEY&&!!process.env.DEEPSEEK_API_KEY})
 const backup=createGrowthBackupHandler({readSnapshot:()=>store.read(),enabled:process.env.GROWTH_BACKUP_ENABLED==='true',secret:process.env.GROWTH_BACKUP_SECRET,publicKey:process.env.GROWTH_BACKUP_PUBLIC_KEY,scope:'staging'})
-const frontDeskResults=process.env.GROWTH_FRONTDESK_SANDBOX_WORKSPACE?await createFrontDeskResults({store,workspaceId:process.env.GROWTH_FRONTDESK_SANDBOX_WORKSPACE}):undefined
-// No production producer or provider key is connected here. Explicit sandbox config only.
-const frontDeskResultHandler=createFrontDeskResultHandler({results:frontDeskResults,enabled:process.env.GROWTH_FRONTDESK_SANDBOX_ENABLED==='true',secret:process.env.GROWTH_FRONTDESK_SANDBOX_SECRET})
+if(process.env.GROWTH_FRONTDESK_LIVE_ENABLED==='true'&&process.env.GROWTH_FRONTDESK_SANDBOX_ENABLED==='true')throw Error('Only one explicit Front Desk result environment may be enabled')
+const resultEnvironment=process.env.GROWTH_FRONTDESK_LIVE_ENABLED==='true'?'live':'sandbox'
+const resultWorkspace=resultEnvironment==='live'?process.env.GROWTH_FRONTDESK_LIVE_WORKSPACE:process.env.GROWTH_FRONTDESK_SANDBOX_WORKSPACE
+const frontDeskResults=resultWorkspace?await createFrontDeskResults({store,workspaceId:resultWorkspace,environment:resultEnvironment}):undefined
+// Explicit internal live or sandbox scope; no provider credential or public publishing access.
+const frontDeskResultHandler=createFrontDeskResultHandler({results:frontDeskResults,enabled:process.env.GROWTH_FRONTDESK_SANDBOX_ENABLED==='true'||process.env.GROWTH_FRONTDESK_LIVE_ENABLED==='true',secret:resultEnvironment==='live'?process.env.GROWTH_FRONTDESK_LIVE_SECRET:process.env.GROWTH_FRONTDESK_SANDBOX_SECRET})
 const app=createGrowthApp({workflow,frontDeskResults,frontDeskResultHandler,outcomeTracking:createOutcomeTracking({store}),campaignProfiles:createCampaignProfiles({store}),buyerConversations:createBuyerConversations({store}),draftReview,backup,media,facebook,scheduler,editorialImport:createEditorialImporter({store}),signalPipeline:createSignalPipeline({store,workflow}),password:process.env.GROWTH_ACCESS_PASSWORD,origin:process.env.GROWTH_ORIGIN,secureCookies:process.env.GROWTH_LOCAL_HTTP!=='true',liveEnabled:process.env.GROWTH_LIVE_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY})
 const server=app.listen(Number(process.env.PORT||3034),process.env.GROWTH_BIND||'0.0.0.0',()=>console.log('[growth] Draft-only staging ready; no collectors or distribution workers'))
 process.on('SIGTERM',()=>server.close(()=>process.exit(0)))

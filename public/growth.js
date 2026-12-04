@@ -166,6 +166,10 @@ function renderAICopies(card,pack,index,originalEditor){
 function renderTracking(){
  const ledger=state.outcomeTracking,root=$('tracking-content');$('tracking-desk').hidden=!ledger;root.replaceChildren()
  if(!ledger)return
+ const verified=state.frontDeskResults
+ if(verified?.mode==='internal_live_results'){
+  const card=el('article',null,'buyer-card');card.append(el('h3','Verified Front Desk checkouts'),el('p','Live receiver configured for the internal Ebenova workspace.','small'),el('p','Verified paid checkouts: '+verified.live.payments),el('p','These results are separate from the rehearsal below. Revenue and campaign attribution are not linked.','small'));root.append(card)
+ }
  root.append(el('p',ledger.notice,'small'))
  const form=el('form'),select=el('select'),label=el('label','Approved internal draft to rehearse'),ack=el('input'),ackLabel=el('label',null,'check'),create=el('button','Prepare synthetic campaign')
  select.setAttribute('aria-label','Approved internal draft to rehearse')
@@ -185,7 +189,7 @@ function renderTracking(){
   const counts=el('dl',null,'tracking-counts');for(const [type,label]of Object.entries(labels))counts.append(el('dt',label+' · synthetic journeys'),el('dd',String(c.synthetic.stages[type])))
   card.append(counts,el('p',`Synthetic gross receipts: CA$${(c.synthetic.grossMinor.CAD/100).toFixed(2)} · US$${(c.synthetic.grossMinor.USD/100).toFixed(2)}. These are fixture amounts, not revenue.`,'small'))
   const check=el('input'),checkLabel=el('label',null,'check'),run=el('button',c.synthetic.events?'Replay synthetic journey · check duplicates':'Run synthetic journey');check.type='checkbox';checkLabel.append(check,document.createTextNode('Run fixed synthetic events only; make no provider calls or real business changes.'));run.type='button';run.disabled=true;check.onchange=()=>{run.disabled=!check.checked}
-  run.onclick=async()=>{run.disabled=true;try{await api('tracking/rehearse',{id:c.id,acknowledge:check.checked});await load();message('Synthetic journey recorded. Replays reuse existing events; real result totals remain disconnected.')}catch(error){message(error.message);run.disabled=!check.checked}};card.append(checkLabel,run);root.append(card)
+  run.onclick=async()=>{run.disabled=true;try{await api('tracking/rehearse',{id:c.id,acknowledge:check.checked});await load();message('Synthetic journey recorded. Replays reuse existing events and do not change verified Front Desk checkouts.')}catch(error){message(error.message);run.disabled=!check.checked}};card.append(checkLabel,run);root.append(card)
  }
 }
 function renderProfiles(){
