@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "approvedOnLocalDate": "2026-12-03",
+  "timezone": "America/Denver",
+  "capturedAt": "2026-12-04T01:27:04.531Z",
+  "approvedBy": "Ebenova product owner via chat",
+  "userInstruction": "approved",
+  "scope": "Approval of the current nine internal pilot draft proposals only",
+  "sourceCommit": "b41f7900fb576f395cc66c2b3e77258703dba039",
+  "publishingApproved": false,
+  "publishingEnabled": false,
+  "sendingApproved": false,
+  "productionReleaseApproved": false,
+  "editsInvalidateApproval": true,
+  "clientOwnerPermissionIsSeparate": true,
+  "notes": "This release record does not change application draft states, grant platform access or independently verify client-owner permission. Final graphics, caption changes and any actual publication need their own approval.",
+  "profiles": [
+    {
+      "id": "ebenova",
+      "name": "Ebenova Front Desk",
+      "version": 0,
+      "fields": {
+        "offer": "Answers to business questions and callback capture",
+        "audience": "Salon and barbershop owners",
+        "area": "Canada and the United States, subject to setup readiness",
+        "claims": "Answers use business-approved information; callback requests can be handed to staff.",
+        "restrictions": "Booking requires an enabled supported connection and provider confirmation.",
+        "ctaUrl": "https://ebenova.net/#demo"
+      },
+      "proposals": [
+        {
+          "index": 0,
+          "title": "Answer questions while the team works",
+          "caption": "When your team is with a client, routine questions still arrive. Explore how Ebenova Front Desk answers using your approved business information. https://ebenova.net/#demo\nProposed offer: Answers to business questions and callback capture. Audience: Salon and barbershop owners. Area: Canada and the United States, subject to setup readiness. Answers use business-approved information; callback requests can be handed to staff. Booking requires an enabled supported connection and provider confirmation.",
+          "visualBrief": "A clean branded question-and-answer card.",
+          "altText": "Proposed Ebenova Front Desk information card: Answer questions while the team works. Check this against the final graphic.",
+          "sourceHash": "ef7617f06beeb217b00b70bc0a59a8d51ac01270c0d0565d044ed959945751ae"
+        },
+        {
+          "index": 1,
+          "title": "Make callback requests easier to hand off",
+          "caption": "A useful callback request includes why someone called and what help they need. Explore Front Desk callback capture and staff handoff. https://ebenova.net/#demo\nProposed offer: Answers to business questions and callback capture. Audience: Salon and barbershop owners. Area: Canada and the United States, subject to setup readiness. Answers use business-approved information; callback requests can be handed to staff. Booking requires an enabled supported connection and provider confirmation.",
+          "visualBrief": "A simple callback handoff checklist.",
+          "altText": "Proposed Ebenova Front Desk information card: Make callback requests easier to hand off. Check this against the final graphic.",
+          "sourceHash": "2984376ed5e08befc17059a9c4956b78806f89ecd4d18eb944c365f2dedd8c7d"
+        },
+        {
+          "index": 2,
+          "title": "Keep booking promises grounded",
+          "caption": "An appointment enquiry is not a confirmed booking. Direct booking needs an enabled supported connection and confirmation from the booking system. See the existing demo: https://ebenova.net/#demo\nProposed offer: Answers to business questions and callback capture. Audience: Salon and barbershop owners. Area: Canada and the United States, subject to setup readiness. Answers use business-approved information; callback requests can be handed to staff. Booking requires an enabled supported connection and provider confirmation.",
+          "visualBrief": "A simple enquiry-to-confirmation diagram.",
+          "altText": "Proposed Ebenova Front Desk information card: Keep booking promises grounded. Check this against the final graphic.",
+          "sourceHash": "cacf1e682d53731eb74ae78da6bb2210c4709716796be4a3c57debb32ada0f31"
+        }
+      ],
+      "clientOwnerPermission": "product-owner approval in chat"
+    },
+    {
+      "id": "perfect-touch",
+      "name": "Perfect Touch YYC",
+      "version": 0,
+      "fields": {
+        "offer": "Classic haircuts, beard trims and hot towel shaves",
+        "audience": "People looking for haircut and grooming services",
+        "area": "Calgary, Alberta",
+        "claims": "The website lists haircut and grooming services and an appointment page.",
+        "restrictions": "Confirm current services, prices and availability with the team before making plans.",
+        "ctaUrl": "https://perfecttouchyyc.ca/book-appointment/"
+      },
+      "proposals": [
+        {
+          "index": 0,
+          "title": "Answer a first-time customer question",
+          "caption": "Perfect Touch YYC: questions about Classic haircuts, beard trims and hot towel shaves? Ask the team what is available for People looking for haircut and grooming services in Calgary, Alberta. The website lists haircut and grooming services and an appointment page. https://perfecttouchyyc.ca/book-appointment/\nConfirm current services, prices and availability with the team before making plans.",
+          "visualBrief": "A simple service-question card using owner-approved branding.",
+          "altText": "Proposed Perfect Touch YYC information card: Answer a first-time customer question. Check this against the final graphic.",
+          "sourceHash": "d4b1347fe75e3081963fa14506644771381a19aea0da6fdd8fe2e24a13bc0505"
+        },
+        {
+          "index": 1,
+          "title": "Explain the next step",
+          "caption": "Planning Classic haircuts, beard trims and hot towel shaves? Before making arrangements, ask Perfect Touch YYC about the next step and any requirements. The website lists haircut and grooming services and an appointment page. https://perfecttouchyyc.ca/book-appointment/\nConfirm current services, prices and availability with the team before making plans.",
+          "visualBrief": "A three-step service-enquiry card; no invented testimonial.",
+          "altText": "Proposed Perfect Touch YYC information card: Explain the next step. Check this against the final graphic.",
+          "sourceHash": "a8337d3260be0da9e715f06685b65d93c8c8512471e5b86879d83547caac0512"
+        },
+        {
+          "index": 2,
+          "title": "Set expectations before an enquiry",
+          "caption": "Choosing help with Classic haircuts, beard trims and hot towel shaves? Tell Perfect Touch YYC what you need and ask which option fits. Availability, prices and outcomes need confirmation. https://perfecttouchyyc.ca/book-appointment/\nConfirm current services, prices and availability with the team before making plans.",
+          "visualBrief": "A short what-to-ask checklist with owner-approved images.",
+          "altText": "Proposed Perfect Touch YYC information card: Set expectations before an enquiry. Check this against the final graphic.",
+          "sourceHash": "4fbf0a65f643e905750066376a3403d374e2151132cf87e9ecec5c9324d9f6fc"
+        }
+      ],
+      "clientOwnerPermission": "not independently confirmed"
+    },
+    {
+      "id": "stilt-heights",
+      "name": "Stilt Heights",
+      "version": 0,
+      "fields": {
+        "offer": "Home cleaning, deep cleaning and move-in or move-out cleaning",
+        "audience": "People planning cleaning for a home or property",
+        "area": "Calgary, Alberta; confirm coverage with the team",
+        "claims": "The website lists cleaning services and offers custom enquiry review.",
+        "restrictions": "Scope, quotes, coverage and booking outcomes require confirmation.",
+        "ctaUrl": "https://stiltheights.com/#contact"
+      },
+      "proposals": [
+        {
+          "index": 0,
+          "title": "Answer a first-time customer question",
+          "caption": "Stilt Heights: questions about Home cleaning, deep cleaning and move-in or move-out cleaning? Ask the team what is available for People planning cleaning for a home or property in Calgary, Alberta; confirm coverage with the team. The website lists cleaning services and offers custom enquiry review. https://stiltheights.com/#contact\nScope, quotes, coverage and booking outcomes require confirmation.",
+          "visualBrief": "A simple service-question card using owner-approved branding.",
+          "altText": "Proposed Stilt Heights information card: Answer a first-time customer question. Check this against the final graphic.",
+          "sourceHash": "65634be86d8e2c698bb28704fb225f264262fe06740f65f8f9006df240e2a85f"
+        },
+        {
+          "index": 1,
+          "title": "Explain the next step",
+          "caption": "Planning Home cleaning, deep cleaning and move-in or move-out cleaning? Before making arrangements, ask Stilt Heights about the next step and any requirements. The website lists cleaning services and offers custom enquiry review. https://stiltheights.com/#contact\nScope, quotes, coverage and booking outcomes require confirmation.",
+          "visualBrief": "A three-step service-enquiry card; no invented testimonial.",
+          "altText": "Proposed Stilt Heights information card: Explain the next step. Check this against the final graphic.",
+          "sourceHash": "eba48dd9ee0043fbcb9138479c5199012b44e9e896e020cef48d86128966e437"
+        },
+        {
+          "index": 2,
+          "title": "Set expectations before an enquiry",
+          "caption": "Choosing help with Home cleaning, deep cleaning and move-in or move-out cleaning? Tell Stilt Heights what you need and ask which option fits. Availability, prices and outcomes need confirmation. https://stiltheights.com/#contact\nScope, quotes, coverage and booking outcomes require confirmation.",
+          "visualBrief": "A short what-to-ask checklist with owner-approved images.",
+          "altText": "Proposed Stilt Heights information card: Set expectations before an enquiry. Check this against the final graphic.",
+          "sourceHash": "3896289d200a8f4270d59f49b541a08dc52caa3a8ad49869b1c045324680a86f"
+        }
+      ],
+      "clientOwnerPermission": "not independently confirmed"
+    }
+  ]
+}
