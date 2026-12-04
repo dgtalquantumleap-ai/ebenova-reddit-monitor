@@ -1,4 +1,4 @@
-let state,csrf='',showPackId=null,pendingRequest=JSON.parse(sessionStorage.getItem('growthPending')||'null')
+let state,csrf='',showPackId=null,currentProfile=null,profileDirty=false,pendingRequest=JSON.parse(sessionStorage.getItem('growthPending')||'null')
 const $=id=>document.getElementById(id)
 const el=(tag,text,className)=>{const node=document.createElement(tag);if(text)node.textContent=text;if(className)node.className=className;return node}
 function message(text){$('message').textContent=text}
@@ -8,12 +8,13 @@ async function api(path,body){
   if(!response.ok){if(response.status===401){$('desk').hidden=true;$('login').hidden=false;$('logout').hidden=true}throw new Error(data.error||'Request failed')}
   return data
 }
-async function load(){state=await api('state');csrf=state.csrf;$('login').hidden=true;$('desk').hidden=false;$('logout').hidden=false;render()}
+async function load(){state=await api('state');csrf=state.csrf;if(!state.campaignProfiles)currentProfile=null;else if(!profileDirty)currentProfile=await api('campaign-profiles/'+(currentProfile?.id||'ebenova'));$('login').hidden=true;$('desk').hidden=false;$('logout').hidden=false;render()}
 function sources(parent,ids,evidence){
   const p=el('p','Sources: '+ids.map(id=>evidence.find(item=>item.id===id)?.title||id).join('; '),'sources');parent.append(p)
 }
 function render(){
   renderReadiness()
+  renderProfiles()
   renderBuyers()
   $('signal-pilot').hidden=!state.signalPipelineEnabled
   const signal=state.signalConnection
@@ -160,6 +161,38 @@ function renderAICopies(card,pack,index,originalEditor){
   panel.append(result)
  }
  card.append(panel)
+}
+function renderProfiles(){
+ const root=$('profile-content'),selector=$('profile-selector'),profile=currentProfile
+ $('profile-desk').hidden=!state.campaignProfiles
+ if(profileDirty&&profile&&root.dataset.profileId===profile.id)return
+ root.replaceChildren();selector.replaceChildren()
+ if(!profile)return
+ root.dataset.profileId=profile.id
+ for(const meta of state.campaignProfiles){const option=el('option',meta.name);option.value=meta.id;option.selected=meta.id===profile.id;selector.append(option)}
+ selector.onchange=async()=>{
+  if(profileDirty){selector.value=profile.id;return message('Save or discard your draft profile edits before switching businesses.')}
+  selector.disabled=true
+  try{currentProfile=await api('campaign-profiles/'+selector.value);renderProfiles()}catch(error){selector.value=profile.id;message(error.message)}finally{selector.disabled=false}
+ }
+ root.append(el('h3',profile.name),el('p','Owner confirmation pending · all proposals require human review.','notice'),el('p','Confirm services, area, claims, official link and owner permission before using any campaign. Placeholders are not verified business facts.','small'),el('p','Public website snapshot: '+profile.source.url+' · observed '+profile.source.observedOn+'. '+profile.source.notice,'small'))
+ const details=el('details');details.append(el('summary','Edit draft offer and audience'))
+ const form=el('form'),inputs={}
+ for(const [key,label,max]of [['offer','Proposed offer or service',120],['audience','Intended customer audience',120],['area','Service area',80],['claims','Factual claims proposed for owner review',180],['restrictions','Restrictions and promises to avoid',180],['ctaUrl','Official enquiry link · optional, unverified',250]]){
+  const input=el(key==='claims'||key==='restrictions'?'textarea':'input'),fieldLabel=el('label',label);input.setAttribute('aria-label',label);input.value=profile.fields[key];input.maxLength=max;input.required=key!=='ctaUrl';input.minLength=key==='area'?2:8;if(key==='ctaUrl'){input.type='url';input.minLength=0}fieldLabel.append(input);inputs[key]=input;form.append(fieldLabel)
+ }
+ const notes=el('textarea'),ack=el('input'),ackLabel=el('label',null,'check'),save=el('button','Save draft profile'),discard=el('button','Discard unsaved profile edits','secondary')
+ notes.required=true;notes.minLength=8;notes.maxLength=300;notes.placeholder='Explain what is proposed and what still needs owner confirmation.';notes.setAttribute('aria-label','Profile preparation notes');ack.type='checkbox';ack.required=true;ackLabel.append(ack,document.createTextNode('I checked for private data and understand this remains a proposal requiring owner permission and final content review.'))
+ discard.type='button';discard.onclick=()=>{profileDirty=false;renderProfiles();message('Unsaved profile edits discarded.')}
+ form.append(notes,el('p','Use public business facts only. Exclude customer information, contact details and performance guarantees. Saving does not establish owner approval.','small'),ackLabel,save,document.createTextNode(' '),discard)
+ form.oninput=()=>{profileDirty=true;sessionStorage.removeItem('growthProfileRequest-'+profile.id)}
+ form.onsubmit=async event=>{
+  event.preventDefault();save.disabled=selector.disabled=true;const key='growthProfileRequest-'+profile.id,requestId=sessionStorage.getItem(key)||crypto.randomUUID();sessionStorage.setItem(key,requestId)
+  try{await api('campaign-profiles/save',{profileId:profile.id,version:profile.version,requestId,fields:Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value])),notes:notes.value,acknowledge:ack.checked});sessionStorage.removeItem(key);profileDirty=false;await load();selector.disabled=false;message('Draft profile saved. Owner confirmation and final content approval remain required. Nothing was published.')}catch(error){message(error.message);save.disabled=selector.disabled=false}
+ }
+ details.append(form);root.append(details)
+ for(const proposal of profile.proposals){const card=el('article',null,'buyer-card'),caption=el('textarea');caption.readOnly=true;caption.value=proposal.caption;caption.rows=5;caption.setAttribute('aria-label',profile.name+' · '+proposal.title);card.append(el('span','Draft proposal · not approved','badge'),el('h4',proposal.title),caption,el('p','Visual proposal: '+proposal.visualBrief),el('p',proposal.altText,'small'),el('p',proposal.notice,'small'));root.append(card)}
+ const steps=el('ol');profile.nextSteps.forEach(step=>steps.append(el('li',step)));root.append(steps,el('p',profile.measurementNotice,'notice'))
 }
 function renderBuyers(){
  const root=$('buyer-items'),ledger=state.buyerConversations

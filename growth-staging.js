@@ -11,6 +11,7 @@ import {createSignalPipeline} from './lib/growth/signal-pipeline.js'
 import {createDraftReviewWorkflow} from './lib/growth/draft-review.js'
 import {createGrowthBackupHandler} from './lib/growth/backup.js'
 import {createBuyerConversations} from './lib/growth/buyer-conversations.js'
+import {createCampaignProfiles} from './lib/growth/campaign-profiles.js'
 validateRuntime(process.env)
 const store=await createGrowthStore(process.env.GROWTH_DATA_PATH||'/data/growth/state.json')
 const workflow=createGrowthWorkflow({store})
@@ -20,6 +21,6 @@ const facebook=createFacebookConnection({token:process.env.GROWTH_FACEBOOK_PAGE_
 const scheduler=createSchedulingWorkflow({store})
 const draftReview=createDraftReviewWorkflow({store,enabled:process.env.GROWTH_DRAFT_CHECK_ENABLED==='true'&&!!process.env.GROQ_API_KEY&&!!process.env.DEEPSEEK_API_KEY})
 const backup=createGrowthBackupHandler({readSnapshot:()=>store.read(),enabled:process.env.GROWTH_BACKUP_ENABLED==='true',secret:process.env.GROWTH_BACKUP_SECRET,publicKey:process.env.GROWTH_BACKUP_PUBLIC_KEY,scope:'staging'})
-const app=createGrowthApp({workflow,buyerConversations:createBuyerConversations({store}),draftReview,backup,media,facebook,scheduler,editorialImport:createEditorialImporter({store}),signalPipeline:createSignalPipeline({store,workflow}),password:process.env.GROWTH_ACCESS_PASSWORD,origin:process.env.GROWTH_ORIGIN,secureCookies:process.env.GROWTH_LOCAL_HTTP!=='true',liveEnabled:process.env.GROWTH_LIVE_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY})
+const app=createGrowthApp({workflow,campaignProfiles:createCampaignProfiles({store}),buyerConversations:createBuyerConversations({store}),draftReview,backup,media,facebook,scheduler,editorialImport:createEditorialImporter({store}),signalPipeline:createSignalPipeline({store,workflow}),password:process.env.GROWTH_ACCESS_PASSWORD,origin:process.env.GROWTH_ORIGIN,secureCookies:process.env.GROWTH_LOCAL_HTTP!=='true',liveEnabled:process.env.GROWTH_LIVE_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY})
 const server=app.listen(Number(process.env.PORT||3034),process.env.GROWTH_BIND||'0.0.0.0',()=>console.log('[growth] Draft-only staging ready; no collectors or distribution workers'))
 process.on('SIGTERM',()=>server.close(()=>process.exit(0)))
