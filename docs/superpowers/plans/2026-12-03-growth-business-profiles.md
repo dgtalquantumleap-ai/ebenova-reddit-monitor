@@ -21,4 +21,4 @@
 - [x] HTTP RED for protected routes, absent production injection, sanitized overview and no send/publish path.
 - [x] Implement staging composition, profile selector/editor and draft previews.
 - [x] Full tests, synthetic desktop/mobile QA, independent review and important fixes.
-- [ ] Push draft PR, deploy exact commit only to isolated staging, verify original state and no distribution. Preserve rollback pin and volume.
+- [x] Push draft PR, deploy exact commit only to isolated staging, verify original state and no distribution. Preserve rollback pin and volume.
