@@ -5,10 +5,24 @@ import {mkdtemp} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createProductionGrowthGateway} from '../lib/growth/production.js'
+import {signFrontDeskResult} from '../lib/growth/frontdesk-results.js'
+import {createHash} from 'node:crypto'
 import {generateKeyPairSync} from 'node:crypto'
 import {openGrowthBackup,signGrowthBackupRequest} from '../lib/growth/backup.js'
 const owner='owner@example.test'
 const config={GROWTH_DESK_ENABLED:'true',GROWTH_DESK_OWNER:owner,APP_URL:'https://ebenova.org',RAILWAY_VOLUME_MOUNT_PATH:'/data',RAILWAY_REPLICA_COUNT:'1'}
+test('production signed signup endpoint is explicit internal-only; owner reads aggregates without raw identifiers',async t=>{
+ const workspaceId='86fefa18-cb54-4ca7-85ed-2215267afcc1',secret='c'.repeat(64),env={...config,GROWTH_FRONTDESK_LIVE_ENABLED:'true',GROWTH_FRONTDESK_LIVE_WORKSPACE:workspaceId,GROWTH_FRONTDESK_LIVE_SECRET:secret};
+ const s=await fixture(t,{env}),observedAt=new Date().toISOString(),body=JSON.stringify({schema:2,eventId:'fd-'+createHash('sha256').update(JSON.stringify([workspaceId,'signup_observed','live'])).digest('hex'),workspaceId,environment:'live',type:'signup_observed',basis:'existing_workspace',registeredAt:null,observedAt}),timestamp=String(Math.floor(Date.now()/1000));
+ const headers={'content-type':'application/json','x-ebenova-timestamp':timestamp,'x-ebenova-signature':signFrontDeskResult({body,timestamp,secret})};
+ const first=await s.request('/integrations/frontdesk/results',{method:'POST',headers,body});assert.equal(first.status,200);assert.equal((await first.json()).duplicate,false);assert.equal((await (await s.request('/integrations/frontdesk/results',{method:'POST',headers,body})).json()).duplicate,true);
+ assert.equal((await s.request('/api/growth/frontdesk-results/state')).status,401);
+ const login=await s.request('/api/growth/login',{method:'POST',headers:{origin:'https://ebenova.org','content-type':'application/json'},body:JSON.stringify({apiKey:'owner-test-key-00000000'})}),cookie=login.headers.get('set-cookie').split(';')[0];
+ for(const path of ['/api/growth/state','/api/growth/frontdesk-results/state']){const r=await s.request(path,{headers:{cookie}}),text=await r.text();assert.equal(r.status,200);assert.ok(!text.includes(workspaceId));assert.ok(!text.includes(secret));const state=JSON.parse(text),view=state.frontDeskResults||state;assert.equal(view.funnel.signupsObserved,1);assert.equal(view.funnel.firstPaymentsVerified,0);assert.equal(view.publishingEnabled,false);assert.equal(view.humanApprovalRequired,true)}
+ const restored=await fixture(t,{env,dataPath:s.path});assert.equal(restored.gateway.available,true);
+ const closed=await fixture(t);assert.equal((await closed.request('/integrations/frontdesk/results',{method:'POST',headers,body})).status,404);
+ const wrong=await fixture(t,{env:{...env,GROWTH_FRONTDESK_LIVE_WORKSPACE:'11111111-1111-4111-8111-111111111111'}});assert.equal(wrong.gateway.available,false);assert.equal((await wrong.request('/legacy')).status,200);
+})
 async function fixture(t,{env=config,authenticate=async req=>req.headers.authorization==='Bearer owner-test-key-00000000'?{ok:true,owner}:{ok:false},dataPath}={}){
  const path=dataPath||join(await mkdtemp(join(tmpdir(),'growth-prod-')),'state.json')
  const gateway=await createProductionGrowthGateway({env,authenticate,dataPath:path,secureCookies:false})

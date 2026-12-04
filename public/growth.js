@@ -14,6 +14,7 @@ function sources(parent,ids,evidence){
 }
 function render(){
   renderReadiness()
+  renderFrontDeskResults()
   $('signal-pilot').hidden=!state.signalPipelineEnabled
   const signal=state.signalConnection
   $('signal-status').textContent=signal?`${signal.status} · ${signal.source}. ${signal.status==='complete'?'A separate three-channel pack is saved as drafts with source credits.':signal.status==='running'?'Source check is in progress.':'The attempt is retained. No automatic retry or publication.'}`:'Not connected yet. One source check uses the existing discovery allowance; retries reuse the saved result.'
@@ -159,6 +160,12 @@ function renderAICopies(card,pack,index,originalEditor){
   panel.append(result)
  }
  card.append(panel)
+}
+function renderFrontDeskResults(){
+ const view=state.frontDeskResults,root=$('frontdesk-results-content');$('frontdesk-results').hidden=view?.mode!=='internal_live_results';root.replaceChildren()
+ if(view?.mode!=='internal_live_results')return
+ const f=view.funnel
+ root.append(el('h3',f.status==='first_payment_verified'?'First payment verified':f.status==='awaiting_first_payment'?'Awaiting first verified payment':'Awaiting workspace observation'),el('p','Existing internal workspace observed: '+f.signupsObserved),el('p','Workspaces with a verified first payment: '+f.firstPaymentsVerified),el('p','Original signup date is unknown. This records an existing workspace observed when tracking began.','small'),el('p','Payment is independently verified by Front Desk against Stripe. Revenue, renewals and campaign attribution are not included.','small'),el('p','Human approval remains required. Publishing is disabled.','small'))
 }
 function renderReadiness(){
  const root=$('readiness'),r=state.readiness
