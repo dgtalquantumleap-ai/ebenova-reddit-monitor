@@ -14,6 +14,7 @@ function sources(parent,ids,evidence){
 }
 function render(){
   renderReadiness()
+  renderTracking()
   renderProfiles()
   renderBuyers()
   $('signal-pilot').hidden=!state.signalPipelineEnabled
@@ -161,6 +162,31 @@ function renderAICopies(card,pack,index,originalEditor){
   panel.append(result)
  }
  card.append(panel)
+}
+function renderTracking(){
+ const ledger=state.outcomeTracking,root=$('tracking-content');$('tracking-desk').hidden=!ledger;root.replaceChildren()
+ if(!ledger)return
+ root.append(el('p',ledger.notice,'small'))
+ const form=el('form'),select=el('select'),label=el('label','Approved internal draft to rehearse'),ack=el('input'),ackLabel=el('label',null,'check'),create=el('button','Prepare synthetic campaign')
+ select.setAttribute('aria-label','Approved internal draft to rehearse')
+ for(const p of ledger.approvedProposals){const option=el('option',p.title);option.value=p.sourceHash;select.append(option)}
+ label.append(select);ack.type='checkbox';ack.required=true;ackLabel.append(ack,document.createTextNode('Use this exact draft for a synthetic tracking rehearsal only. Publishing approval is separate.'))
+ form.append(label,ackLabel,create)
+ const available=()=>{create.disabled=ledger.campaigns.some(c=>c.snapshot.sourceHash===select.value);create.textContent=create.disabled?'Rehearsal campaign already prepared':'Prepare synthetic campaign'}
+ select.onchange=available;available()
+ form.onsubmit=async event=>{
+  event.preventDefault();const proposal=ledger.approvedProposals.find(p=>p.sourceHash===select.value),key='growthTrackingCreate-'+proposal.sourceHash,requestId=sessionStorage.getItem(key)||crypto.randomUUID();sessionStorage.setItem(key,requestId);create.disabled=true
+  try{await api('tracking/create',{requestId,profileId:'ebenova',proposalIndex:proposal.index,sourceHash:proposal.sourceHash,acknowledge:ack.checked});sessionStorage.removeItem(key);await load();message('Synthetic campaign reference saved. No post, message or call was made.')}catch(error){message(error.message);available()}
+ };root.append(form)
+ const labels={interest_reported:'Interest reported',enquiry_received:'Enquiry received',demo_requested:'Demo requested',signup_created:'Signup created',payment_succeeded:'Payment succeeded',activation_completed:'Receptionist activated',appointment_confirmed:'Appointment confirmed',work_completed:'Work completed'}
+ for(const c of ledger.campaigns){
+  const card=el('article',null,'buyer-card');card.append(el('span','Synthetic only · not real results','badge'),el('h3',c.snapshot.title),el('p','Campaign reference: '+c.id,'small'))
+  const preview=el('details');preview.append(el('summary','Exact approved draft snapshot'),el('p',c.snapshot.caption));card.append(preview)
+  const counts=el('dl',null,'tracking-counts');for(const [type,label]of Object.entries(labels))counts.append(el('dt',label+' · synthetic journeys'),el('dd',String(c.synthetic.stages[type])))
+  card.append(counts,el('p',`Synthetic gross receipts: CA$${(c.synthetic.grossMinor.CAD/100).toFixed(2)} · US$${(c.synthetic.grossMinor.USD/100).toFixed(2)}. These are fixture amounts, not revenue.`,'small'))
+  const check=el('input'),checkLabel=el('label',null,'check'),run=el('button',c.synthetic.events?'Replay synthetic journey · check duplicates':'Run synthetic journey');check.type='checkbox';checkLabel.append(check,document.createTextNode('Run fixed synthetic events only; make no provider calls or real business changes.'));run.type='button';run.disabled=true;check.onchange=()=>{run.disabled=!check.checked}
+  run.onclick=async()=>{run.disabled=true;try{await api('tracking/rehearse',{id:c.id,acknowledge:check.checked});await load();message('Synthetic journey recorded. Replays reuse existing events; real result totals remain disconnected.')}catch(error){message(error.message);run.disabled=!check.checked}};card.append(checkLabel,run);root.append(card)
+ }
 }
 function renderProfiles(){
  const root=$('profile-content'),selector=$('profile-selector'),profile=currentProfile
