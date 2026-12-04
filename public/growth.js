@@ -14,6 +14,7 @@ function sources(parent,ids,evidence){
 }
 function render(){
   renderReadiness()
+  renderBuyers()
   $('signal-pilot').hidden=!state.signalPipelineEnabled
   const signal=state.signalConnection
   $('signal-status').textContent=signal?`${signal.status} · ${signal.source}. ${signal.status==='complete'?'A separate three-channel pack is saved as drafts with source credits.':signal.status==='running'?'Source check is in progress.':'The attempt is retained. No automatic retry or publication.'}`:'Not connected yet. One source check uses the existing discovery allowance; retries reuse the saved result.'
@@ -160,6 +161,35 @@ function renderAICopies(card,pack,index,originalEditor){
  }
  card.append(panel)
 }
+function renderBuyers(){
+ const root=$('buyer-items'),ledger=state.buyerConversations
+ $('buyer-desk').hidden=!ledger
+ root.replaceChildren()
+ if(!ledger)return
+ $('buyer-summary').textContent=`${ledger.items.length}/30 briefs · ${ledger.summary.synthetic} synthetic · ${ledger.summary.realInterested} real interest reports · ${ledger.summary.reportedMeetings} reported meetings. No verified sales or revenue attribution.`
+ if(!ledger.items.length)root.append(el('p','Start with a synthetic question to rehearse. Your original posts and model budgets stay in place.','small'))
+ const labels={researching:'Researching · no interest recorded',interested:'Affirmative interest reported',demo_shared:'Demo shared · manually reported',meeting_booked:'Meeting booked · manually reported',not_now:'Paused · no follow-up',opted_out:'Opted out · do not contact'}
+ const options={researching:['researching','interested','not_now','opted_out'],interested:['interested','demo_shared','not_now','opted_out'],demo_shared:['demo_shared','meeting_booked','not_now','opted_out'],meeting_booked:['meeting_booked','not_now','opted_out'],not_now:['interested','opted_out'],opted_out:[]}
+ for(const item of ledger.items){
+  const card=el('article',null,'buyer-card');card.append(el('h3',item.label),el('span',labels[item.status],'badge'),el('p',item.outcomeNotice,'notice'),el('p',item.problemHypothesis),el('p',item.nextStep))
+  if(item.nextFollowUp)card.append(el('p','Next follow-up review: '+item.nextFollowUp+' · review date only; no scheduled message.','small'))
+  for(const [title,body]of [['Interest-first opener',item.opener],['Demo reply · interest recorded',item.demoReply]])if(body){const label=el('label',title),draft=el('textarea');draft.readOnly=true;draft.value=body;draft.rows=4;draft.setAttribute('aria-label',title);label.append(draft);card.append(label)}
+  if(!item.demoReply&&!['not_now','opted_out'].includes(item.status))card.append(el('p','Demo reply is held until you record an affirmative response. You do not need to build a custom demo first.','small'))
+  const content=el('details');content.append(el('summary','Question → research → FAQ / SEO outline'),el('h4',item.contentBrief.title),el('p',item.contentBrief.notice,'small'))
+  const questions=el('ul'),outline=el('ol');item.contentBrief.researchQuestions.forEach(q=>questions.append(el('li',q)));item.contentBrief.outline.forEach(q=>outline.append(el('li',q)));content.append(questions,outline);card.append(content)
+  if(options[item.status].length){
+   const form=el('form'),select=el('select'),notes=el('textarea'),date=el('input'),ack=el('input'),check=el('label',null,'check'),save=el('button','Record next step')
+   select.setAttribute('aria-label','Reported conversation status');for(const value of options[item.status]){const option=el('option',labels[value]);option.value=value;select.append(option)}
+   notes.required=true;notes.minLength=8;notes.maxLength=400;notes.rows=2;notes.placeholder='Record the anonymized response or agreed next step.';notes.setAttribute('aria-label','Outcome notes')
+   date.type='date';date.value=item.nextFollowUp||'';date.setAttribute('aria-label','Next follow-up review date')
+   const dateLabel=el('label','Next follow-up review date · optional');dateLabel.append(date)
+   select.onchange=()=>{date.disabled=['not_now','opted_out'].includes(select.value);if(date.disabled)date.value=''}
+   ack.type='checkbox';ack.required=true;check.append(ack,document.createTextNode('I confirm this observation or synthetic rehearsal. This record does not send or approve publication.'))
+   form.append(select,notes,dateLabel,check,save);form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{await api('buyers/update',{id:item.id,version:item.version,status:select.value,notes:notes.value,acknowledge:ack.checked,nextFollowUp:date.value||null});await load();message('Next step recorded. No message was sent or scheduled.')}catch(error){message(error.message);save.disabled=false}};card.append(form)
+  }
+  root.append(card)
+ }
+}
 function renderReadiness(){
  const root=$('readiness'),r=state.readiness
  root.replaceChildren()
@@ -241,4 +271,9 @@ $('note-form').onsubmit=async event=>{event.preventDefault();try{
   await api('evidence',{id:'note-'+crypto.randomUUID(),title:$('note-title').value,body:$('note-body').value,sourceKind:$('note-kind').value,observedAt:new Date().toISOString(),rightsConfirmed:$('note-rights').checked})
   $('note-form').reset();await load();message('Evidence note saved. It is not independently verified.')
 }catch(error){message(error.message)}}
+$('buyer-form').addEventListener('input',()=>sessionStorage.removeItem('growthBuyerRequest'))
+$('buyer-form').onsubmit=async event=>{
+ event.preventDefault();const button=event.currentTarget.querySelector('button'),key='growthBuyerRequest',requestId=sessionStorage.getItem(key)||crypto.randomUUID();sessionStorage.setItem(key,requestId);button.disabled=true
+ try{await api('buyers/create',{requestId,label:$('buyer-label').value,businessType:$('buyer-type').value,topic:$('buyer-topic').value,question:$('buyer-question').value,sourceKind:$('buyer-source').value,acknowledge:$('buyer-rights').checked});sessionStorage.removeItem(key);$('buyer-form').reset();await load();message('Conversation brief saved for review. No model request, demo build or outreach was made.')}catch(error){message(error.message)}finally{button.disabled=false}
+}
 load().catch(()=>{})

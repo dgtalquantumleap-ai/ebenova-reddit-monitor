@@ -10,18 +10,19 @@ import {normalizeSalonResearch} from '../lib/growth/discovery.js'
 import {createSchedulingWorkflow} from '../lib/growth/scheduling.js'
 import {createEditorialImporter} from '../lib/growth/editorial.js'
 import {frontDeskWeek} from '../content/frontdesk-week-one.js'
+import {createBuyerConversations} from '../lib/growth/buyer-conversations.js'
 
 const password='test-only-access-password-000000000000'
 const origin='http://localhost:3000'
 const sample={themes:[{title:'Business questions',observation:'Ebenova handles business questions.',hypothesis:'Salon owners may need this support.',evidenceIds:['owned-frontdesk']}],drafts:['linkedin','facebook','instagram'].map(channel=>({channel,title:'Help while you work',body:'Explore an AI front desk for business questions and callback requests.',evidenceIds:['owned-frontdesk']})),websiteBrief:{title:'Explain integrations',body:'Explain supported booking connections and confirmation requirements.',evidenceIds:['owned-booking']}}
-async function server(t,{live=true,discover,facebook,scheduling=false,signalPipeline}={}){
+async function server(t,{live=true,discover,facebook,scheduling=false,signalPipeline,buyer=false}={}){
   let calls=0
   const dir=await mkdtemp(join(tmpdir(),'growth-http-'))
   const store=await createGrowthStore(join(dir,'data.json'))
   const fixture=structuredClone(sample)
   if(scheduling)fixture.drafts[1].visualBrief={format:'single_image',headline:'Answer questions while you work',concept:'A branded illustrative question card for salon owners.',altText:'An illustrative question card for salon owners.'}
   const workflow=createGrowthWorkflow({store,discover,generate:async()=>{calls++;return {ok:true,text:JSON.stringify(fixture),model:'synthetic-test'}}})
-  const app=createGrowthApp({workflow,password,origin,secureCookies:false,liveEnabled:live,facebook,signalPipeline,scheduler:scheduling?createSchedulingWorkflow({store}):undefined,editorialImport:createEditorialImporter({store})})
+  const app=createGrowthApp({workflow,password,origin,secureCookies:false,liveEnabled:live,facebook,signalPipeline,buyerConversations:buyer?createBuyerConversations({store}):undefined,scheduler:scheduling?createSchedulingWorkflow({store}):undefined,editorialImport:createEditorialImporter({store})})
   const http=app.listen(0,'127.0.0.1');await new Promise(resolve=>http.once('listening',resolve))
   t.after(()=>new Promise(resolve=>http.close(resolve)))
   const url=`http://127.0.0.1:${http.address().port}`
@@ -32,6 +33,20 @@ async function server(t,{live=true,discover,facebook,scheduling=false,signalPipe
   const post=(path,body,headers={})=>request(path,{method:'POST',headers:{origin,cookie,'x-csrf-token':csrf,'content-type':'application/json',...headers},body:JSON.stringify(body)})
   return {request,cookie,csrf,post,calls:()=>calls,store}
 }
+
+test('buyer conversation commands require auth, origin and CSRF; absent production injection remains disabled',async t=>{
+ const s=await server(t,{buyer:true,live:false}),path='/api/growth/buyers/create'
+ const input={requestId:'http-buyer-0001',label:'Barbershop test A',businessType:'barbershop',topic:'callbacks',question:'How do we hand off callback requests to staff?',sourceKind:'synthetic',acknowledge:true}
+ assert.equal((await s.request(path,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(input)})).status,401)
+ assert.equal((await s.post(path,input,{'x-csrf-token':''})).status,403)
+ assert.equal((await s.post(path,input,{origin:'https://evil.test'})).status,403)
+ assert.equal((await s.post(path+'?send=true',input)).status,400)
+ const created=await s.post(path,input);assert.equal(created.status,200);const r=await created.json();assert.equal(r.demoReply,null)
+ const state=await (await s.request('/api/growth/state',{headers:{cookie:s.cookie}})).json();assert.equal(state.buyerConversations.items.length,1);assert.equal(state.buyerConversations.publishingEnabled,false)
+ assert.equal(s.calls(),0)
+ for(const command of ['send','publish'])assert.equal((await s.post('/api/growth/buyers/'+command,input)).status,404)
+ const absent=await server(t,{live:false});assert.equal((await absent.post(path,input)).status,503)
+})
 
 test('campaign readiness stays authenticated and public preview serves only reviewed assets',async t=>{
  const s=await server(t,{live:false,scheduling:true})

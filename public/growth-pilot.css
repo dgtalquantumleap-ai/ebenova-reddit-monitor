@@ -11,6 +11,7 @@
 .campaign-brief h3{margin-bottom:10px}
 .campaign-brief p,.campaign-brief li{font-size:14px}
 .campaign-brief a{overflow-wrap:anywhere}
+.buyer-card{margin-top:24px;padding:22px;border:1px solid var(--line);background:#fff;overflow-wrap:anywhere}.buyer-card form{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}.buyer-card textarea{width:100%;box-sizing:border-box}.buyer-card details{margin-top:18px}#buyer-form{max-width:680px;padding-top:16px}#buyer-form input:not([type=checkbox]),#buyer-form select,#buyer-form textarea{width:100%;box-sizing:border-box}
 .ai-copy-panel{margin-top:24px;padding-top:24px;border-top:2px solid var(--teal)}
 .ai-copy-panel>h3{font:22px/1.3 Georgia,serif}.ai-copy-result{margin-top:20px;padding:20px;background:#edf2ec;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
 .ai-copy-result textarea{background:#fffdf8}.ai-copy-result h4{margin-bottom:8px}.ai-copy-result form{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
