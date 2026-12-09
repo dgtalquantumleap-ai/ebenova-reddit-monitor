@@ -14,8 +14,15 @@ import {createBuyerConversations} from './lib/growth/buyer-conversations.js'
 import {createCampaignProfiles} from './lib/growth/campaign-profiles.js'
 import {createOutcomeTracking} from './lib/growth/outcome-tracking.js'
 import {createFrontDeskResults,createFrontDeskResultHandler} from './lib/growth/frontdesk-results.js'
+import {createSuppressionStore} from './lib/growth/email-suppression-store.js'
+import {createEmailSuppression} from './lib/growth/email-suppression.js'
+import {createHmac} from 'node:crypto'
 validateRuntime(process.env)
 const store=await createGrowthStore(process.env.GROWTH_DATA_PATH||'/data/growth/state.json')
+// Separate synthetic ledger, never merged into original drafts or client state.
+// Reuse the existing private staging sign-in only; no new provider credential.
+const suppressionSecret=createHmac('sha256',process.env.GROWTH_ACCESS_PASSWORD||'').update('email-suppression-simulation-v1').digest('hex')
+const emailSuppression=createEmailSuppression({store:await createSuppressionStore(join(dirname(process.env.GROWTH_DATA_PATH||'/data/growth/state.json'),'email-suppression.json')),secret:suppressionSecret,outreachPaused:true,mode:'staging',sendingEnabled:false})
 const workflow=createGrowthWorkflow({store})
 const providerName=process.env.GROWTH_IMAGE_PROVIDER||'openai'
 const media=createImageWorkflow({store,directory:join(dirname(process.env.GROWTH_DATA_PATH||'/data/growth/state.json'),'images'),enabled:process.env.GROWTH_IMAGES_ENABLED==='true',providerName,key:providerName==='cloudflare'?process.env.GROWTH_CLOUDFLARE_AI_TOKEN:process.env.GROWTH_IMAGE_API_KEY,accountId:process.env.GROWTH_CLOUDFLARE_ACCOUNT_ID,spendApproved:process.env.GROWTH_IMAGE_SPEND_APPROVED==='true'})
@@ -29,6 +36,6 @@ const resultWorkspace=resultEnvironment==='live'?process.env.GROWTH_FRONTDESK_LI
 const frontDeskResults=resultWorkspace?await createFrontDeskResults({store,workspaceId:resultWorkspace,environment:resultEnvironment}):undefined
 // Explicit internal live or sandbox scope; no provider credential or public publishing access.
 const frontDeskResultHandler=createFrontDeskResultHandler({results:frontDeskResults,enabled:process.env.GROWTH_FRONTDESK_SANDBOX_ENABLED==='true'||process.env.GROWTH_FRONTDESK_LIVE_ENABLED==='true',secret:resultEnvironment==='live'?process.env.GROWTH_FRONTDESK_LIVE_SECRET:process.env.GROWTH_FRONTDESK_SANDBOX_SECRET})
-const app=createGrowthApp({workflow,frontDeskResults,frontDeskResultHandler,outcomeTracking:createOutcomeTracking({store}),campaignProfiles:createCampaignProfiles({store}),buyerConversations:createBuyerConversations({store}),draftReview,backup,media,facebook,scheduler,editorialImport:createEditorialImporter({store}),signalPipeline:createSignalPipeline({store,workflow}),password:process.env.GROWTH_ACCESS_PASSWORD,origin:process.env.GROWTH_ORIGIN,secureCookies:process.env.GROWTH_LOCAL_HTTP!=='true',liveEnabled:process.env.GROWTH_LIVE_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY})
+const app=createGrowthApp({workflow,frontDeskResults,frontDeskResultHandler,outcomeTracking:createOutcomeTracking({store}),campaignProfiles:createCampaignProfiles({store}),buyerConversations:createBuyerConversations({store}),draftReview,backup,media,facebook,scheduler,emailSuppression,editorialImport:createEditorialImporter({store}),signalPipeline:createSignalPipeline({store,workflow}),password:process.env.GROWTH_ACCESS_PASSWORD,origin:process.env.GROWTH_ORIGIN,secureCookies:process.env.GROWTH_LOCAL_HTTP!=='true',liveEnabled:process.env.GROWTH_LIVE_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY})
 const server=app.listen(Number(process.env.PORT||3034),process.env.GROWTH_BIND||'0.0.0.0',()=>console.log('[growth] Draft-only staging ready; no collectors or distribution workers'))
 process.on('SIGTERM',()=>server.close(()=>process.exit(0)))
