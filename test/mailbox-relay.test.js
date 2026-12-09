@@ -7,7 +7,7 @@ async function functions(){let m;try{m=await import('../lib/email-suppression/ma
 async function setup(options={}){
  const {createMailboxRelay,createMailboxRelayTransport}=await functions(),calls=[],requests=[]
  const relay=createMailboxRelay({enabled:true,token,secret,now,fetcher:async(url,opts)=>{
-  calls.push({url,opts});assert.equal(opts.redirect,'error');assert.equal(opts.headers.authorization,'Bearer '+token)
+  calls.push({url,opts});assert.equal(opts.redirect,'manual');assert.equal(opts.headers.authorization,'Bearer '+token)
   const meta={uid:42,path:'INBOX',messageId:id,from:{address:'buyer@synthetic.test',name:'PRIVATE NAME'},inReplyTo:'<out@synthetic.test>',subject:'PRIVATE SUBJECT'}
   if(url===base+'/search?page=1&perPage=2&sort=-uid')return Response.json({data:[meta],pagination:{page:1,perPage:2,total:1,totalPages:1}})
   if(url===base+'/42')return Response.json({data:meta})
@@ -77,4 +77,11 @@ test('malformed nested provider metadata and pagination cannot escape the projec
  }
  const s=await setup({fetcher:async()=>Response.json({data:[],pagination:{page:{private:'LEAK'},perPage:2,total:0,totalPages:0}})})
  await assert.rejects(s.fetcher(base+'/search?page=1&perPage=2&sort=-uid',{method:'POST',body:JSON.stringify({header:'Message-ID:'+id})}),/Mailbox relay unavailable/)
+})
+
+test('Workers upstream fetch uses supported manual mode and rejects redirects without following them',async()=>{
+ let requestedRedirect,cancelled=0,calls=0
+ const s=await setup({fetcher:async(url,options)=>{calls++;requestedRedirect=options.redirect;return new Response(new ReadableStream({cancel(){cancelled++}}),{status:302,headers:{location:'https://untrusted.test'}})}})
+ await assert.rejects(s.fetcher(base+'/42',{method:'GET'}),/Mailbox relay unavailable/)
+ assert.equal(requestedRedirect,'manual');assert.equal(calls,1);assert.equal(cancelled,1)
 })

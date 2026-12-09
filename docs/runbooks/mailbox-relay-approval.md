@@ -43,3 +43,11 @@ Rollback: set only the NEW relay's RELAY_ENABLED=false; leave acquisition source
 ## Validation record
 
 Transport cleanup was reproduced RED then fixed GREEN: unsuccessful Hostinger responses now cancel unread streams, including cancellation rejection without error-detail exposure. The same cleanup is used by the disconnected relay. Synthetic tests cover disabled/unauthenticated zero provider reads, exact host/resource/folder/method limits, stale/tampered requests, delayed-body expiry, nested projection rejection, size/error cleanup, mapper-through-relay and HTTP runtime retry deduplication. No real provider credential was used. Worker dry-run build passed with RELAY_ENABLED=false and no bindings. Full regression receipt and exact candidate commit are in the accompanying handover manifest.
+
+## Execution follow-up — Workers redirect compatibility
+
+The exact Hostinger token form bundled all SMTP/IMAP actions and webhook management for the selected mailbox; the owner separately approved that wider bundle. Only the unused relay token was revoked and replaced after private-copy verification. Existing OAuth keys were preserved. The provider token is stored only as an encrypted secret on the isolated relay.
+
+The first relay probe failed before a provider request could be constructed: redirect:error is unavailable for the deployed December9 compatibility date without the fetch_redirect_error flag. A local workerd reproduction produced that exact error and zero synthetic provider calls. The fix uses manual mode and immediately cancels/rejects every non-2xx response; no redirect Location is followed. The equivalent local workerd check now returns200 with one synthetic provider call. This does not relax the allowed host, mailbox, operations or authentication. The Node transport to the relay retains redirect:error.
+
+Reference: [Cloudflare fetch redirect compatibility](https://developers.cloudflare.com/workers/runtime-apis/fetch/). The installed local workerd binary supports dates only through November25, so local runtime evidence is explicitly at that date; the deployed Worker keeps its December9 date. No provider key, message text or private metadata is included in runtime diagnostics.
