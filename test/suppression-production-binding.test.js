@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createProductionGrowthGateway} from '../lib/growth/production.js'
 import {provisionSuppression} from '../lib/email-suppression/production.js'
+import {createMailboxRelay} from '../lib/email-suppression/mailbox-relay.js'
 const owner='owner@synthetic.test',origin='https://ebenova.org'
 const env={GROWTH_DESK_ENABLED:'true',GROWTH_DESK_OWNER:owner,APP_URL:origin,RAILWAY_VOLUME_MOUNT_PATH:'/data',RAILWAY_REPLICA_COUNT:'1',ACQUISITION_SUPPRESSION_ENABLED:'true'}
 async function fixture(t,{provision=true,config=env,ports}={}){
@@ -79,4 +80,21 @@ test('native staging contract is explicitly selected and requires verified Messa
  for(let i=0;i<2;i++)assert.equal((await notify(config.ACQUISITION_HOSTINGER_WEBHOOK_SECRET)).status,202)
  const state=await (await s.request('/api/growth/acquisition-suppression/state',{headers:{cookie:s.cookie}})).json();assert.equal(state.receipts.length,1);assert.equal(state.rules.length,1);assert.equal(state.canSend,false)
  assert.equal((await s.request('/health/acquisition-suppression')).status,503)
+})
+
+test('prepared relay contract composes native lookup without a provider token on the Insights runtime',async t=>{
+ const secret='synthetic-staging-relay-'.repeat(3),messageId='<relay-reply@synthetic.test>';let providerReads=0
+ const relay=createMailboxRelay({enabled:true,token:'synthetic-provider-only-'.repeat(3),secret,fetcher:async(url,options)=>{
+  providerReads++;assert.ok(url.startsWith('https://api.mail.hostinger.com/api/v1/mailboxes/AC5ed02b232e8efca3454a285c9e86/folders/INBOX/messages/'))
+  const meta={uid:88,path:'INBOX',messageId,from:{address:'buyer@synthetic.test'},inReplyTo:'<relay-out@synthetic.test>'}
+  if(url.includes('/search?')){assert.equal(options.method,'POST');return Response.json({data:[meta],pagination:{page:1,perPage:2,total:1,totalPages:1}})}
+  assert.equal(options.method,'GET');return Response.json({data:url.endsWith('/text')?{text:'stop',truncated:false}:meta})
+ }})
+ const config={...env,ACQUISITION_HOSTINGER_ENABLED:'true',ACQUISITION_HOSTINGER_CONTRACT:'hostinger-relay-v1',ACQUISITION_MAILBOX_RELAY_URL:'https://ebenova-acquisition-mail-reader.utsutc.workers.dev',ACQUISITION_MAILBOX_RELAY_SECRET:secret,ACQUISITION_HOSTINGER_WEBHOOK_SECRET:'h'.repeat(64)}
+ const s=await fixture(t,{config,ports:{relayFetch:async(url,options)=>relay(new Request(url,options))}})
+ await s.post('/api/growth/acquisition-suppression/command',{type:'outbound',id:'relay-historical',recipient:'buyer@synthetic.test',provider:'hostinger',providerId:'relay-sent',messageId:'<relay-out@synthetic.test>',evidenceRef:'synthetic-only'})
+ const notify=()=>s.request('/integrations/acquisition/providers/hostinger',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+config.ACQUISITION_HOSTINGER_WEBHOOK_SECRET},body:JSON.stringify({event:'message.received',data:{messageId}})})
+ for(let i=0;i<2;i++)assert.equal((await notify()).status,202)
+ const state=await (await s.request('/api/growth/acquisition-suppression/state',{headers:{cookie:s.cookie}})).json();assert.equal(state.receipts.length,1);assert.equal(state.rules.length,1);assert.equal(state.canSend,false);assert.ok(providerReads>0)
+ assert.ok(!JSON.stringify(config).includes('synthetic-provider-only'))
 })

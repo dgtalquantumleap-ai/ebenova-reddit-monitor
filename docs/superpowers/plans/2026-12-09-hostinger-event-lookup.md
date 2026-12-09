@@ -40,4 +40,6 @@ Provider proof is sanitized in `work/insights-frontdesk-trial/connection-prepara
 
 Deferred minor: the pre-existing bounded response reader throws immediately on unsuccessful provider HTTP status without explicitly cancelling the response body. This is transport resource cleanup debt; errors fail closed, no evidence is ingested, and no email is sent. Address with a dedicated transport cleanup regression before sustained live traffic.
 
+Resolved in the subsequent mailbox-relay-preparation change: unsuccessful responses explicitly cancel unread bodies; RED/GREEN regressions verify cleanup and sanitized errors even when cancellation fails.
+
 Final regression evidence: Node22.23.4, 1,145 total / 1,144 passed / 0 failed / 1 existing skip. Whitespace checks passed. No hosted staging deployment, mailbox credential grant or production release performed.
