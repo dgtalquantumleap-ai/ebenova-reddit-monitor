@@ -30,6 +30,7 @@
     "@upstash/redis": "^1.34.0",
     "agent-twitter-client": "^0.0.18",
     "apify": "4.0.0",
+    "axios": "1.22.0",
     "dotenv": "^16.6.1",
     "express": "^4.22.1",
     "helmet": "^8.1.0",

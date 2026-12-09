@@ -1,8 +1,9 @@
-FROM apify/actor-node:20
+FROM apify/actor-node:22-slim
 
-COPY package*.json ./
-RUN npm install --omit=dev
+COPY --chown=myuser:myuser package*.json ./
+RUN node --input-type=module -e "const [major, minor] = process.versions.node.split('.').map(Number); if (major !== 22 || minor < 15) throw new Error('Node 22.15+ required')" \
+    && npm ci --omit=dev --ignore-scripts
 
-COPY . ./
+COPY --chown=myuser:myuser . ./
 
 CMD ["node", "apify-actor.js"]
