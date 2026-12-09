@@ -1,0 +1,11 @@
+# Dedicated Insights configuration; select explicitly at approved release.
+# Other service builders, including hosted staging, remain unchanged.
+[build]
+builder = "RAILPACK"
+buildCommand = "node --version && npm ci --ignore-scripts && npm audit --omit=dev && npm test"
+
+[deploy]
+startCommand = "node start-all.js"
+healthcheckPath = "/health"
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
