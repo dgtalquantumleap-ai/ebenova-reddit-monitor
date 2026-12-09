@@ -68,3 +68,15 @@ test('source notification uses trusted canonical reader, rejects unauthorized pa
  assert.equal((await s.request(path,{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({event:'message.received',data:{from:'buyer@synthetic.test',text:'stop'}})})).status,503)
  assert.equal((await s.request('/health/acquisition-suppression')).status,503)
 })
+
+test('native staging contract is explicitly selected and requires verified Message-ID readback',async t=>{
+ const expectedMessageId='<native-reply@synthetic.test>';let lookups=0
+ const config={...env,ACQUISITION_HOSTINGER_ENABLED:'true',ACQUISITION_HOSTINGER_CONTRACT:'hostinger-message-id-v1',ACQUISITION_HOSTINGER_WEBHOOK_SECRET:'n'.repeat(64)}
+ const s=await fixture(t,{config,ports:{mailboxLookup:async()=>{lookups++;return {mailbox:'info@ebenova.net',folder:'INBOX',uid:'77',expectedMessageId}},mailboxReader:async m=>({...m,signal:undefined,messageId:expectedMessageId,from:'buyer@synthetic.test',inReplyTo:'<native-out@synthetic.test>',text:'stop'})}})
+ await s.post('/api/growth/acquisition-suppression/command',{type:'outbound',id:'native-historical',recipient:'buyer@synthetic.test',provider:'hostinger',providerId:'native-sent',messageId:'<native-out@synthetic.test>',evidenceRef:'synthetic-only'})
+ const notify=token=>s.request('/integrations/acquisition/providers/hostinger',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({event:'message.received',data:{messageId:expectedMessageId}})})
+ assert.equal((await notify('wrong')).status,403);assert.equal(lookups,0)
+ for(let i=0;i<2;i++)assert.equal((await notify(config.ACQUISITION_HOSTINGER_WEBHOOK_SECRET)).status,202)
+ const state=await (await s.request('/api/growth/acquisition-suppression/state',{headers:{cookie:s.cookie}})).json();assert.equal(state.receipts.length,1);assert.equal(state.rules.length,1);assert.equal(state.canSend,false)
+ assert.equal((await s.request('/health/acquisition-suppression')).status,503)
+})
