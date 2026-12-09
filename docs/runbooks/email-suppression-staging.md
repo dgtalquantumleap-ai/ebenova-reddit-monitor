@@ -46,11 +46,11 @@ The actual-entrypoint rehearsal inherits no provider credentials, uses disposabl
 ## Gates before any production rollout
 
 - Transfer this feature patch onto current production main, preserving newer unrelated features; do not promote the entire historical staging branch.
-- Resolve inherited dependency advisories. Audit on December 9 found 31 (15 moderate, 14 high, 2 critical: cross-spawn and proxy-addr); no svix/standardwebhooks advisory. Existing package versions were not upgraded in this task.
+- Carry the separately tested staging dependency remediation into the production candidate. The original31-advisory baseline is resolved in staging by the security follow-up; production remains unchanged. See suppression-security-staging.md and its audit receipt.
 - Approve and configure exact live acquisition sender/owner and historical outbound correlation imports. Unknown history must stay held.
 - Approve exact mailbox/Resend endpoints and credentials separately; supply a bounded canonical mailbox reader with explicit DSN-authenticity guarantees. The generic reader port is not itself proof of a live integration.
 - Approve separate bucket-scoped encrypted backup storage, durable status adapter, schedule, failure/missed-run monitor and recovery rehearsal. No new live storage or alert delivery is claimed here.
 - Complete an audited reconciliation/release mechanism, capacity/retention planning and safe journal compaction/backup expiry before opening decisions or deleting history. Stops have no soft approval-list cap; the journal rejects an append before acknowledging a 100001st record and encrypted checkpoints a 16 MiB plaintext ceiling. At limits, remain closed and reconcile, never drop opt-outs.
 - Separately approve production deployment. Sending and recurring outreach must remain off throughout migration and rollback.
 
-Known minor: error responses do not all repeat the sendingEnabled:false field. They deny/error without invoking a transport; no approval or send can occur on an error. Tighten the uniform response contract before a production release.
+The previously deferred error-response formatting issue is resolved in the staging security follow-up: suppression responses explicitly include sendingEnabled:false and canSend:false, including shared auth/parser failures. Unrelated APIs retain their existing contract.
