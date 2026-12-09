@@ -1,0 +1,8 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import express from 'express'
+import {Webhook} from 'svix'
+import {randomBytes} from 'node:crypto'
+import {createProviderIngress} from '../lib/email-suppression/ingress.js'
+import {fixture,prepare} from './helpers/suppression-fixture.js'
+test('production-format ingress verifies original HTTP bytes and retries safely on storage failure',async t=>{const {w,actor}=await fixture(t);await prepare(w);const secret='whsec_'+randomBytes(32).toString('base64'),signer=new Webhook(secret),app=express();app.use(createProviderIngress({workflow:w,resendSecrets:[secret]}));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>new Promise(r=>server.close(r)));const url='http://127.0.0.1:'+server.address().port+'/providers/resend',body=JSON.stringify({type:'email.bounced',data:{from:'info@synthetic.test',to:['buyer@synthetic.test'],email_id:'email-1'}}),at=new Date(),headers={'content-type':'application/json','svix-id':'msg_http_1','svix-timestamp':String(Math.floor(at.getTime()/1000)),'svix-signature':signer.sign('msg_http_1',at,body)},send=(raw=body,override={})=>fetch(url,{method:'POST',headers:{...headers,...override},body:raw});assert.equal((await send(body+' ')).status,403);assert.equal((await send()).status,202);assert.equal((await send()).status,202);assert.equal((await w.state(actor)).receipts.length,1);const state=w.store.read;w.store.read=async()=>{throw Error('disk unavailable private-path')};const failed=await send();assert.equal(failed.status,503);assert.equal((await failed.text()).includes('private-path'),false);w.store.read=state;assert.equal((await send()).status,202)})
