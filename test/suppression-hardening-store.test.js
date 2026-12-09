@@ -7,7 +7,7 @@ import {createJournalStore} from '../lib/email-suppression/store.js'
 const initial={scope:'ebenova-acquisition',owner:'fixture-owner',revision:0,stops:[]}
 const reduce=(s,e,sequence)=>{s.stops.push(e.data.recipient);s.revision=sequence;return s}
 const validate=s=>{assert.equal(s.scope,initial.scope);assert.equal(s.owner,initial.owner);assert.equal(s.revision,s.stops.length);return s}
-async function setup(extra={}){const path=join(await mkdtemp(join(tmpdir(),'journal-')),'ledger');return {path,store:await createJournalStore(path,{initial,reduce,validate,...extra})}}
+async function setup(extra={}){const path=join(await mkdtemp(join(tmpdir(),'journal-')),'ledger');return {path,store:await createJournalStore(path,{initial,reduce,validate,provision:true,...extra})}}
 const entry=recipient=>({id:crypto.randomUUID(),type:'stop',at:new Date().toISOString(),actor:'fixture-owner',data:{recipient}})
 
 test('journal persists a hash chain and replays two handles without losing stops',async()=>{
@@ -42,3 +42,7 @@ test('Linux confirms directory sync; unsupported filesystems expose an unverifie
  const {store}=await setup();assert.equal(store.durability().directorySynced,process.platform!=='win32')
  const {store:unsupported}=await setup({syncDirectory:async()=>false});assert.equal(unsupported.durability().directorySynced,false)
 })
+test('complete ledger loss cannot silently initialize a new ledger',async()=>{const {path,store}=await setup();await store.append(()=>entry('lost@example.test'));await (await import('node:fs/promises')).rm(path,{recursive:true,force:true});await assert.rejects(createJournalStore(path,{initial,reduce,validate,provision:true}),/recovery|witness/i)})
+test('capacity rejection happens before acknowledgment and preserves readable last head',async()=>{const {store}=await setup({maxEntries:2});await store.append(()=>entry('first@example.test'));await store.append(()=>entry('second@example.test'));await assert.rejects(store.append(()=>entry('third@example.test')),/capacity/i);assert.equal((await store.read()).stops.length,2);assert.equal((await store.export()).head.sequence,2)})
+
+test('recovery marker is synced with its parent even for an empty journal',async()=>{const synced=[],{path,store}=await setup({syncDirectory:async p=>{synced.push(p);return true}});synced.length=0;await store.markRecoveryRequired({reconciled:false});assert.ok(synced.includes(path));assert.equal(await store.recoveryRequired(),true)})

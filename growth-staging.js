@@ -25,7 +25,14 @@ const store=await createGrowthStore(process.env.GROWTH_DATA_PATH||'/data/growth/
 // Reuse the existing private staging sign-in only; no new provider credential.
 const suppressionSecret=createHmac('sha256',process.env.GROWTH_ACCESS_PASSWORD||'').update('email-suppression-simulation-v1').digest('hex')
 const emailSuppression=createEmailSuppression({store:await createSuppressionStore(join(dirname(process.env.GROWTH_DATA_PATH||'/data/growth/state.json'),'email-suppression.json')),secret:suppressionSecret,outreachPaused:true,mode:'staging',sendingEnabled:false})
-const acquisitionSuppression=mountSuppressionStaging(await createSuppressionWorkflow({directory:join(dirname(process.env.GROWTH_DATA_PATH||'/data/growth/state.json'),'acquisition-suppression'),owner:'owner@synthetic.test',sender:'info@synthetic.test'}))
+let acquisitionSuppression
+try{
+ // Explicit synthetic first provisioning only. The sibling identity witness
+ // prevents a missing/deleted ledger from being provisioned again on restart.
+ acquisitionSuppression=mountSuppressionStaging(await createSuppressionWorkflow({directory:join(dirname(process.env.GROWTH_DATA_PATH||'/data/growth/state.json'),'acquisition-suppression'),owner:'owner@synthetic.test',sender:'info@synthetic.test',storeOptions:{provision:true}}))
+}catch{
+ console.error('[growth] Acquisition suppression unavailable; its checks remain closed')
+}
 const workflow=createGrowthWorkflow({store})
 const providerName=process.env.GROWTH_IMAGE_PROVIDER||'openai'
 const media=createImageWorkflow({store,directory:join(dirname(process.env.GROWTH_DATA_PATH||'/data/growth/state.json'),'images'),enabled:process.env.GROWTH_IMAGES_ENABLED==='true',providerName,key:providerName==='cloudflare'?process.env.GROWTH_CLOUDFLARE_AI_TOKEN:process.env.GROWTH_IMAGE_API_KEY,accountId:process.env.GROWTH_CLOUDFLARE_ACCOUNT_ID,spendApproved:process.env.GROWTH_IMAGE_SPEND_APPROVED==='true'})
