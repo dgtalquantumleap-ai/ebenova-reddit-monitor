@@ -10,6 +10,7 @@ import {createEditorialImporter} from './lib/growth/editorial.js'
 import {createSignalPipeline} from './lib/growth/signal-pipeline.js'
 import {createDraftReviewWorkflow} from './lib/growth/draft-review.js'
 import {createGrowthBackupHandler} from './lib/growth/backup.js'
+import {createStagingWeeklyReview} from './lib/growth/weekly-review.js'
 import {createBuyerConversations} from './lib/growth/buyer-conversations.js'
 import {createCampaignProfiles} from './lib/growth/campaign-profiles.js'
 import {createOutcomeTracking} from './lib/growth/outcome-tracking.js'
@@ -46,6 +47,7 @@ const resultWorkspace=resultEnvironment==='live'?process.env.GROWTH_FRONTDESK_LI
 const frontDeskResults=resultWorkspace?await createFrontDeskResults({store,workspaceId:resultWorkspace,environment:resultEnvironment}):undefined
 // Explicit internal live or sandbox scope; no provider credential or public publishing access.
 const frontDeskResultHandler=createFrontDeskResultHandler({results:frontDeskResults,enabled:process.env.GROWTH_FRONTDESK_SANDBOX_ENABLED==='true'||process.env.GROWTH_FRONTDESK_LIVE_ENABLED==='true',secret:resultEnvironment==='live'?process.env.GROWTH_FRONTDESK_LIVE_SECRET:process.env.GROWTH_FRONTDESK_SANDBOX_SECRET})
-const app=createGrowthApp({workflow,frontDeskResults,frontDeskResultHandler,outcomeTracking:createOutcomeTracking({store}),campaignProfiles:createCampaignProfiles({store}),buyerConversations:createBuyerConversations({store}),draftReview,backup,media,facebook,scheduler,emailSuppression,acquisitionSuppression,editorialImport:createEditorialImporter({store}),signalPipeline:createSignalPipeline({store,workflow}),password:process.env.GROWTH_ACCESS_PASSWORD,origin:process.env.GROWTH_ORIGIN,secureCookies:process.env.GROWTH_LOCAL_HTTP!=='true',liveEnabled:process.env.GROWTH_LIVE_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY})
+const weeklyReview=await createStagingWeeklyReview({store,env:process.env})
+const app=createGrowthApp({workflow,weeklyReview,frontDeskResults,frontDeskResultHandler,outcomeTracking:createOutcomeTracking({store}),campaignProfiles:createCampaignProfiles({store}),buyerConversations:createBuyerConversations({store}),draftReview,backup,media,facebook,scheduler,emailSuppression,acquisitionSuppression,editorialImport:createEditorialImporter({store}),signalPipeline:createSignalPipeline({store,workflow}),password:process.env.GROWTH_ACCESS_PASSWORD,origin:process.env.GROWTH_ORIGIN,secureCookies:process.env.GROWTH_LOCAL_HTTP!=='true',liveEnabled:process.env.GROWTH_LIVE_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY})
 const server=app.listen(Number(process.env.PORT||3034),process.env.GROWTH_BIND||'0.0.0.0',()=>console.log('[growth] Draft-only staging ready; no collectors or distribution workers'))
 process.on('SIGTERM',()=>server.close(()=>process.exit(0)))

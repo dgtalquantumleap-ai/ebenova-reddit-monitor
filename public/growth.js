@@ -8,7 +8,8 @@ async function api(path,body){
   if(!response.ok){if(response.status===401){$('desk').hidden=true;$('login').hidden=false;$('logout').hidden=true}throw new Error(data.error||'Request failed')}
   return data
 }
-async function load(){state=await api('state');csrf=state.csrf;if(!state.campaignProfiles)currentProfile=null;else if(!profileDirty)currentProfile=await api('campaign-profiles/'+(currentProfile?.id||'ebenova'));$('login').hidden=true;$('desk').hidden=false;$('logout').hidden=false;render()}
+async function load(){state=await api('state');csrf=state.csrf;if(!state.campaignProfiles)currentProfile=null;else if(!profileDirty)currentProfile=await api('campaign-profiles/'+(currentProfile?.id||'ebenova'));$('login').hidden=true;$('desk').hidden=false;$('logout').hidden=false;render();document.dispatchEvent(new CustomEvent('growth-state-loaded',{detail:{weeklyReviewEnabled:state.weeklyReviewEnabled,csrf}}))}
+document.addEventListener('weekly-review-saved',()=>load().catch(error=>message(error.message)))
 function sources(parent,ids,evidence){
   const p=el('p','Sources: '+ids.map(id=>evidence.find(item=>item.id===id)?.title||id).join('; '),'sources');parent.append(p)
 }
