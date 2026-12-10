@@ -8,10 +8,10 @@ import {createGrowthWorkflow} from '../lib/growth/workflow.js'
 import {createGrowthApp} from '../lib/growth/server.js'
 import {createWeeklyReview} from '../lib/growth/weekly-review.js'
 const actor={workspace:'ebenova-frontdesk',principal:'internal-operator'},origin='http://localhost:3034',password='synthetic-weekly-access-password-000000'
-async function setup(t,enabled=true){
+async function setup(t,enabled=true,intake=false){
  const store=await createGrowthStore(join(await mkdtemp(join(tmpdir(),'weekly-http-')),'state.json')),weeklyReview=createWeeklyReview({store,suppressionCheck:async()=> 'clear'})
  await weeklyReview.curate(actor,{id:'synthetic-salon',business:'Synthetic salon example',market:'Calgary, Canada',sourceUrl:'https://salon.example/about',observedAt:new Date().toISOString(),fit:'Synthetic example of answering hours and callback questions.',contactStatus:'new',draft:'Synthetic invitation proposal for human review only.',synthetic:true})
- let ai=0;const app=createGrowthApp({workflow:createGrowthWorkflow({store,generate:()=>{ai++;throw Error('no provider allowed')}}),password,origin,secureCookies:false,...(enabled?{weeklyReview}:{})})
+ let ai=0;const app=createGrowthApp({workflow:createGrowthWorkflow({store,generate:()=>{ai++;throw Error('no provider allowed')}}),password,origin,secureCookies:false,weeklyIntakeEnabled:intake,...(enabled?{weeklyReview}:{})})
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>new Promise(r=>server.close(r)))
  const url='http://127.0.0.1:'+server.address().port,request=(path,options)=>fetch(url+path,options)
  const auth=await request('/api/growth/login',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({password})}),cookie=auth.headers.get('set-cookie').split(';')[0],{csrf}=await auth.json()
@@ -28,6 +28,17 @@ test('weekly review is owner-session protected, default off, no-store and cannot
  const disabled=await setup(t,false);assert.equal((await disabled.request(path,{headers:{cookie:disabled.cookie}})).status,404)
  const old=await (await disabled.request('/api/growth/state',{headers:{cookie:disabled.cookie}})).json();assert.equal(old.weeklyReviewEnabled,false)
  assert.equal(s.ai(),0)
+})
+test('real intake is separately enabled and session/CSRF protected, cannot forge status or duplicate a recipient',async t=>{
+ const s=await setup(t,true,true),path='/api/growth/weekly-review/intake',at=new Date().toISOString(),body={business:'Test business only',market:'Calgary, Canada',sourceUrl:'https://salon.example/about',observedAt:at,fit:'Synthetic HTTP fixture for public business intake.',contactEmail:'owner@salon.example',contactEvidence:{url:'https://salon.example/about',observedAt:at,basis:'published_business_contact',role:'business_operations',noUnsolicitedStatementObserved:true},draft:'Synthetic invitation draft for test review only.'}
+ const login=await s.request('/api/growth/login',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({password})}),cookie=login.headers.get('set-cookie').split(';')[0],{csrf}=await login.json()
+ const post=(value,extra={})=>s.request(path,{method:'POST',headers:{cookie,origin,'x-csrf-token':csrf,'content-type':'application/json',...extra},body:JSON.stringify(value)})
+ assert.equal((await post(body,{cookie:''})).status,401);assert.equal((await post(body,{'x-csrf-token':''})).status,403)
+ assert.equal((await post({...body,contactStatus:'sent'})).status,400)
+ const first=await post(body);assert.equal(first.status,201);const record=await first.json();assert.equal(record.synthetic,false)
+ assert.equal((await post(body)).status,201);assert.equal(Object.keys((await s.store.read()).weeklyReview.prospects).length,2);assert.equal(s.ai(),0)
+ const closed=await setup(t,true,false);assert.equal((await closed.request(path,{method:'POST',headers:{origin,cookie:closed.cookie,'content-type':'application/json','x-csrf-token':'incorrect'},body:'{}'})).status,403)
+ const html=await(await s.request('/growth')).text();assert.match(html,/weekly-intake-form/)
 })
 test('weekly decisions require origin, CSRF and exact schema; retry commits once and version conflicts stay visible',async t=>{
  const s=await setup(t),command={requestId:'weekly-http-0001',id:'synthetic-salon',version:1,action:'reviewed'}
