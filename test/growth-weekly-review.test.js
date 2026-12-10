@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {generateKeyPairSync} from 'node:crypto'
 import {createGrowthStore} from '../lib/growth/store.js'
-import {createWeeklyReview} from '../lib/growth/weekly-review.js'
+import {createWeeklyReview,createStagingWeeklyReview} from '../lib/growth/weekly-review.js'
 import {createEditorialImporter} from '../lib/growth/editorial.js'
 import {frontDeskWeek} from '../content/frontdesk-week-one.js'
 import {sealGrowthBackup,openGrowthBackup} from '../lib/growth/backup.js'
@@ -24,6 +24,15 @@ test('weekly queue caps at three prospects and two existing posts, with stable o
  assert.deepEqual((await store.read()).packs,before.packs);assert.equal(list.sendingEnabled,false);assert.equal(list.publishingEnabled,false)
  assert.equal(list.outcomes.replies,null);assert.equal(list.outcomes.demos,null);assert.equal(list.outcomes.payments,null)
  assert.ok(list.prospects.every(p=>p.synthetic&&p.buyingIntent==='not_established'))
+})
+test('staging fixture mode is explicit, never grants clearance to real businesses and is idempotent across reopening',async()=>{
+ const {store}=await fixture(),original=await store.read()
+ assert.equal(await createStagingWeeklyReview({store,env:{}}),undefined);assert.deepEqual(await store.read(),original)
+ await assert.rejects(createStagingWeeklyReview({store,env:{GROWTH_WEEKLY_REVIEW_ENABLED:'true',GROWTH_STAGE_MODE:'production'}}))
+ const env={GROWTH_WEEKLY_REVIEW_ENABLED:'true',GROWTH_STAGE_MODE:'staging',GROWTH_WEEKLY_SYNTHETIC_REHEARSAL:'true'}
+ const w=await createStagingWeeklyReview({store,env,now:()=>at});assert.equal((await w.list(actor)).prospects.length,3)
+ await w.curate(actor,prospect('real-business',{synthetic:false}));assert.equal((await w.list(actor)).prospects.length,3);assert.equal((await w.list(actor)).heldCount,1)
+ const before=await store.read();await createStagingWeeklyReview({store,env,now:()=>at});assert.deepEqual(await store.read(),before)
 })
 test('sent, declined, held, stale, future and suppressed candidates never appear as new prospects; unknown readiness holds',async()=>{
  const {w}=await fixture({suppressionCheck:async p=>p.id==='salon-blocked'?'suppressed':p.id==='salon-unknown'?'unknown':'clear'})
