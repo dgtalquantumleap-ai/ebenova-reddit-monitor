@@ -1,5 +1,7 @@
 # Closed production acquisition suppression candidate
 
+> Historical initial closed-release runbook. The closed code was later deployed as `e846404e-07a5-4b3c-a5dc-0afd8cf21822`; its feature switches remain off. Current relay rollout, source mapping and rollback approval boundaries are in [Relay production approval](relay-suppression-production-approval.md). Older candidate/test/rollback references below describe their original phase.
+
 Scope: Ebenova-owned promotional outreach from info@ebenova.net only. No send transport, outreach resumption, client notification suppression, publishing, billing or Front Desk changes.
 
 ## Composition

@@ -1,5 +1,7 @@
 # Mailbox relay connection — approval packet
 
+> Historical preparation packet. Its original no-resource statements describe that earlier phase only. The Worker and mailbox-scoped token were subsequently created under explicit approval. For current state and production approval boundaries use [Relay production approval](relay-suppression-production-approval.md); the execution follow-up below is evidence, not new authority.
+
 Prepared December9,2026. Preparation only: no Worker, credential, binding, deployment or source activation has been created by this work. No email sent. Existing clients, bookings, demo routing and mailbox settings are excluded. Recurring outreach remains PAUSED.
 
 ## Recommended boundary and permission risk
