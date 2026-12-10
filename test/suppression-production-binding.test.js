@@ -7,6 +7,7 @@ import {join} from 'node:path'
 import {createProductionGrowthGateway} from '../lib/growth/production.js'
 import {provisionSuppression} from '../lib/email-suppression/production.js'
 import {createMailboxRelay} from '../lib/email-suppression/mailbox-relay.js'
+import {createReadinessClient} from '../lib/growth/weekly-readiness.js'
 const owner='owner@synthetic.test',origin='https://ebenova.org'
 const env={GROWTH_DESK_ENABLED:'true',GROWTH_DESK_OWNER:owner,APP_URL:origin,RAILWAY_VOLUME_MOUNT_PATH:'/data',RAILWAY_REPLICA_COUNT:'1',ACQUISITION_SUPPRESSION_ENABLED:'true'}
 async function fixture(t,{provision=true,config=env,ports}={}){
@@ -22,6 +23,25 @@ async function fixture(t,{provision=true,config=env,ports}={}){
  assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0],{csrf}=await login.json()
  return {dir,directory,gateway,request,cookie,post:(path,body,headers={})=>request(path,{method:'POST',headers:{origin,'content-type':'application/json',cookie,'x-csrf-token':csrf,...headers},body:JSON.stringify(body)})}
 }
+
+test('readiness source is closed by default; scoped signed reads preserve canonical head and never clear unhealthy state',async t=>{
+ const closed=await fixture(t)
+ assert.equal((await closed.request('/integrations/acquisition/readiness',{method:'POST'})).status,404)
+ const secret='a'.repeat(64),recipient='buyer@synthetic.test'
+ const s=await fixture(t,{config:{...env,ACQUISITION_READINESS_ENABLED:'true',ACQUISITION_READINESS_SECRET:secret,ACQUISITION_READINESS_RECIPIENTS:recipient}})
+ const client=createReadinessClient({enabled:true,secret,allowedRecipients:[recipient],fetcher:(url,options)=>s.request(new URL(url).pathname,options)})
+ const head=()=>readFile(join(s.directory,'head.json'),'utf8'),before=await head()
+ assert.equal(await client.lookup(recipient),'unknown')
+ assert.equal(await head(),before)
+ assert.equal((await s.request('/integrations/acquisition/readiness',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,401)
+ assert.equal(await head(),before)
+ await s.post('/api/growth/acquisition-suppression/command',{type:'stop',id:'readiness-stop',recipient,reason:'opt_out',evidenceRef:'synthetic-owner-stop'})
+ const stopped=await head()
+ assert.equal(await client.lookup(recipient),'suppressed')
+ assert.equal(await client.lookup('not-allowed@synthetic.test'),'unknown')
+ assert.equal(await head(),stopped)
+ assert.equal((await s.request('/legacy')).status,200)
+})
 test('production owner session binds suppression owner and sender; customer keys and input overrides fail closed',async t=>{
  const s=await fixture(t),path='/api/growth/acquisition-suppression'
  const denied=await s.request(path+'/state');assert.equal(denied.status,401);assert.equal((await denied.json()).canSend,false)
