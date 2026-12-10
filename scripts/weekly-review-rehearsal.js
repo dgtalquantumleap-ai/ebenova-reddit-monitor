@@ -24,6 +24,6 @@ for(const [id,business,fit]of [
  await weeklyReview.curate(actor,{id,business,fit,market:'Calgary, Canada',sourceUrl:'https://salon.example/'+id,observedAt:new Date().toISOString(),contactStatus:'new',draft:'Synthetic invitation: could a ten-minute review of business-question handling and callback capture be useful? This example will not be sent.',synthetic:true})
 }
 const port=Number(process.env.PORT||3037),password='synthetic-weekly-preview-password-000000'
-const app=createGrowthApp({workflow:createGrowthWorkflow({store,generate:async()=>{throw Error('Rehearsal has no AI provider')}}),weeklyReview,password,origin:'http://127.0.0.1:'+port,secureCookies:false,liveEnabled:false,media:createImageWorkflow({store,directory:join(directory,'images'),enabled:false})})
+const app=createGrowthApp({workflow:createGrowthWorkflow({store,generate:async()=>{throw Error('Rehearsal has no AI provider')}}),weeklyReview,weeklyIntakeEnabled:true,password,origin:'http://127.0.0.1:'+port,secureCookies:false,liveEnabled:false,media:createImageWorkflow({store,directory:join(directory,'images'),enabled:false})})
 const server=app.listen(port,'127.0.0.1',()=>console.log('SYNTHETIC_WEEKLY_PREVIEW '+JSON.stringify({url:'http://127.0.0.1:'+port+'/growth',directory,password,synthetic:true,publishing:false,sending:false})))
 process.on('SIGTERM',()=>server.close(()=>process.exit(0)))

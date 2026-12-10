@@ -25,6 +25,20 @@ test('weekly queue caps at three prospects and two existing posts, with stable o
  assert.equal(list.outcomes.replies,null);assert.equal(list.outcomes.demos,null);assert.equal(list.outcomes.payments,null)
  assert.ok(list.prospects.every(p=>p.synthetic&&p.buyingIntent==='not_established'))
 })
+test('real intake derives stable recipient identity, retains source evidence and cannot accept caller sent/clear/synthetic flags',async()=>{
+ const {w,store}=await fixture({suppressionCheck:async()=> 'unknown'}),p=prospect(),{id,contactStatus,synthetic,...input}=p
+ const a=await w.intake(actor,input),b=await w.intake(actor,input);assert.equal(a.id,b.id);assert.match(a.id,/^real-/);assert.equal(a.synthetic,false)
+ assert.equal(Object.values((await store.read()).weeklyReview.prospects).length,1)
+ const list=await w.list(actor);assert.equal(list.prospects.length,0);assert.equal(list.held.length,1);assert.equal(list.held[0].reason,'readiness_unknown')
+ for(const extra of [{contactStatus:'sent'},{synthetic:true},{suppression:'clear'},{id:'caller-choice'}])await assert.rejects(w.intake(actor,{...input,...extra}))
+ await assert.rejects(w.intake({...actor,workspace:'other'},input))
+})
+test('live contacted and suppressed findings cannot reappear as new invitations, including after intake',async()=>{
+ let status='contacted';const {w}=await fixture({suppressionCheck:async()=>status}),{id,contactStatus,synthetic,...input}=prospect()
+ const item=await w.intake(actor,input);assert.equal(item.contactStatus,'sent')
+ let list=await w.list(actor);assert.equal(list.prospects.length,0);assert.equal(list.followups.length,1)
+ status='suppressed';list=await w.list(actor);assert.equal(list.followups.length,0);assert.equal(list.held[0].reason,'suppressed')
+})
 test('staging fixture mode is explicit, never grants clearance to real businesses and is idempotent across reopening',async()=>{
  const {store}=await fixture(),original=await store.read()
  assert.equal(await createStagingWeeklyReview({store,env:{}}),undefined);assert.deepEqual(await store.read(),original)

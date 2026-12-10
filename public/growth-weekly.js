@@ -3,6 +3,7 @@
  const root=document.getElementById('weekly-review'),content=document.getElementById('weekly-content'),notice=document.getElementById('weekly-message')
  let csrf='',epoch=0,details
  const edits=new Map()
+ let pendingIntake
  const introduction=document.querySelector('.intro > p:not([class])'),originalIntroduction=introduction?.textContent
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n}
  const say=text=>{notice.textContent=text}
@@ -72,6 +73,8 @@
  }
  function render(data){
   content.replaceChildren()
+  const intake=document.getElementById('weekly-intake');if(intake)intake.hidden=!data.intakeEnabled
+  if(data.intakeEnabled&&!data.readinessConfigured)content.append(node('p','Live readiness checks are not connected. New real businesses are held; no messages can be sent.','weekly-safety'))
   const summary=node('p',`${data.prospects.length} prospects · ${data.posts.length} posts · ${data.heldCount} held for review`,'weekly-summary');content.append(summary)
   const prospects=node('section');prospects.append(node('h3','Businesses to consider'))
   const grid=node('div',null,'weekly-prospects');data.prospects.forEach(p=>grid.append(prospectCard(p)));prospects.append(grid)
@@ -86,6 +89,9 @@
   }
   const outcomes=node('section',null,'weekly-outcomes');outcomes.append(node('h3','What happened next?'),node('p','Replies: not recorded · Demos: not recorded · Signups and payments: see connected workspace results in More tools. A draft or review is not a customer.'));content.append(outcomes)
   if(data.followups.length){const follow=node('details');follow.append(node('summary',data.followups.length+' already-contacted businesses'));for(const p of data.followups)follow.append(node('p',p.business+' — '+p.contactStatus+'. No automatic follow-up.'));content.append(follow)}
+  if(data.held?.length){const held=node('details');held.append(node('summary',data.held.length+' businesses held'))
+   for(const p of data.held){held.append(node('h4',p.business+(p.synthetic?' · synthetic example':'')),node('p',p.reason==='suppressed'?'Suppressed. Do not contact.':p.reason==='stale_source'?'Source/contact check needs refreshing.':p.reason==='contact_held'?'Held by contact status.':'Current readiness is unavailable; keep held.','small'),link('Review source',p.sourceUrl))}content.append(held)
+  }
  }
  async function refresh(){const version=++epoch;try{const data=await request('weekly-review');if(version===epoch)render(data)}catch(error){if(version===epoch){content.replaceChildren(node('p','Weekly review unavailable. Your saved work remains in More tools.'));say(error.message)}}}
  document.addEventListener('growth-state-loaded',event=>{
@@ -94,4 +100,17 @@
   if(root.hidden){epoch++;if(details){while(details.children.length>1)root.parentNode.insertBefore(details.children[1],details);details.remove();details=null}return}
   legacy();refresh()
  })
+ const form=document.getElementById('weekly-intake-form')
+ const intakeFields=()=>{const get=id=>document.getElementById(id);return {business:get('weekly-business').value.trim(),market:get('weekly-market').value.trim(),sourceUrl:get('weekly-source').value.trim(),contactEmail:get('weekly-contact').value.trim().toLowerCase(),fit:get('weekly-fit').value.trim(),draft:get('weekly-invitation').value.trim()}}
+ if(form)form.onsubmit=async event=>{
+  event.preventDefault();const get=id=>document.getElementById(id),checked=get('weekly-contact-reviewed').checked
+  if(get('weekly-intake-save').disabled)return
+  if(!checked)return say('Review the published contact source before saving.')
+  const fields=intakeFields(),signature=JSON.stringify(fields)
+  if(!pendingIntake||pendingIntake.signature!==signature){const at=new Date().toISOString();pendingIntake={signature,body:{...fields,observedAt:at,contactEvidence:{url:fields.sourceUrl,observedAt:at,basis:'published_business_contact',role:'business_operations',noUnsolicitedStatementObserved:true}}}}
+  const submitted=pendingIntake,save=get('weekly-intake-save');save.disabled=true
+  try{await request('weekly-review/intake',submitted.body);if(pendingIntake===submitted){if(JSON.stringify(intakeFields())===submitted.signature)form.reset();pendingIntake=null}say('Business saved for review. Any newer form changes are retained; readiness checks may keep it held. Nothing was sent.');await refresh()}
+  catch(error){say(error.message+' Your form is retained; an unchanged retry cannot create another business.')}
+  finally{save.disabled=false}
+ }
 })()
