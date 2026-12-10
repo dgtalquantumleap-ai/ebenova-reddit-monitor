@@ -14,3 +14,9 @@ Ruling: branch from deployed f6fddfb instead of production-derived f4267a0. The 
 Baseline: production-derived tree had one timeout in monitor-setup-http (15 seconds); no assertion failure. Final staging suite must pass, with this test also checked in isolation if needed. No packages added.
 
 This proves the synthetic connection, not live mailbox readiness, historical reconciliation, or production suppression rollout. All remain separately gated.
+
+## Build-time finding
+
+First hosted build 77d4a8f2 stopped before replacement at npm audit: three newly indexed css-what advisories propagated to eight moderate package entries. The old staging deployment and production were not replaced. Override only existing transitive css-what to 8.1.0; no new direct package or crawler activation. The Node22.23.4 runtime supports its ESM require interoperability. A 10,000-level parser/serializer reproducer failed with RangeError before updating and passed afterward, alongside real Cheerio/css-select consumer checks. Registry audit after install reports zero vulnerabilities. Full suite and hosted audit are still required for the revised pin.
+
+References: https://github.com/advisories/GHSA-4x64-245j-54h4 ; https://github.com/advisories/GHSA-2xp8-p559-r942 ; https://github.com/advisories/GHSA-9j36-46c5-8qff .
