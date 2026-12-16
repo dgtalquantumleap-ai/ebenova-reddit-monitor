@@ -41,9 +41,9 @@ test('anonymous sample and all assets are served without opening private state',
  assert.equal((await fetch(base+'/api/growth/send',{method:'POST'})).status,403)
 })
 test('sample preserves edited caption on reload, renders hostile text safely and resets only its own key',async()=>{
- const code=await read('growth-sample.js'),storage=new Map(),ids=['sample-business','sample-name','sample-policy','sample-caption','sample-why','graphic-name','graphic-question','sample-form','sample-status','sample-copy','sample-reset']
+ const code=await read('growth-sample.js'),storage=new Map(),ids=['sample-business','sample-name','sample-policy','sample-caption','sample-why','graphic-name','graphic-question','sample-form','sample-status','sample-copy','sample-reset','sample-continue','sample-result-title']
  const mount=()=>{
-  const nodes=Object.fromEntries(ids.map(id=>[id,{value:id==='sample-business'?'salon':'',textContent:'',focus(){},select(){}}]))
+  const nodes=Object.fromEntries(ids.map(id=>[id,{value:id==='sample-business'?'salon':'',textContent:'',focus(){},scrollIntoView(){},select(){}}]))
   vm.runInNewContext(code,{document:{getElementById:id=>nodes[id]},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},confirm:()=>true,navigator:{clipboard:{writeText:async()=>{}}}})
   return nodes
  }
