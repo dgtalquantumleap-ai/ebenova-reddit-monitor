@@ -59,12 +59,12 @@ function render(){
   if(packs.length)$('packs').replaceChildren()
   packs.forEach(pack=>{
     const packTitle=pack.editorial?`Day ${pack.editorial.day} · ${pack.editorial.title}`:pack.opportunity?.title||'Campaign draft pack'
-    const section=el('article',null,'pack');section.append(el('h3',packTitle),el('p',`${pack.createdAt.slice(0,16).replace('T',' ')} UTC · ${pack.model} · ${pack.synthetic?'Includes synthetic scenarios · ':''}Claims unverified · Review required`,'pack-meta'))
+    const section=el('article',null,'pack');section.append(el('h3',packTitle),el('p',`${pack.createdAt.slice(0,16).replace('T',' ')} UTC · ${pack.synthetic?'Includes synthetic scenarios · ':''}Claims unverified · Review required`,'pack-meta'))
     if(pack.editorial)section.append(el('p','One-week editorial proposal · Facebook-first with optional channel adaptations. Day numbers suggest an order; no publication date is scheduled.','small'))
     if(pack.signalConnectionId)section.append(el('p','Official-source pilot · template-prepared from O*NET occupational context and owned product facts. No observed complaint or buying intent; review the source credits and claims.','small'))
     if(pack.qualityChecks)section.append(el('p','Practical tip, demo link and copy-pattern checks passed. These checks do not independently verify claims.','small'))
     pack.themes.forEach(theme=>{section.append(el('h3',theme.title),el('p',(theme.evidenceClass==='hypothetical'?'Hypothetical scenario · not observed demand: ':'Unverified interpretation: ')+theme.observation),el('p','Buyer hypothesis: '+theme.hypothesis));sources(section,theme.evidenceIds,pack.evidence)})
-    pack.drafts.forEach((draft,index)=>{
+    pack.drafts.map((draft,index)=>({draft,index})).sort((a,b)=>(a.draft.channel==='facebook'?0:1)-(b.draft.channel==='facebook'?0:1)).forEach(({draft,index})=>{
       const card=el('section',null,'draft'),label=el('label',`${draft.channel} · ${draft.title}${draft.evidenceClass==='hypothetical'?' · Hypothetical only':''}`),textarea=el('textarea')
       textarea.id=`draft-${pack.id}-${index}`;label.htmlFor=textarea.id;textarea.value=draft.body;textarea.maxLength=1500
       const select=el('select');select.setAttribute('aria-label',`Review status for ${draft.channel}`)
@@ -73,7 +73,7 @@ function render(){
       save.type=copy.type='button'
       save.onclick=async()=>{save.disabled=true;try{await api('packs/'+pack.id,{version:pack.version,index,body:textarea.value,status:select.value});await load();message('Review saved. Content has not been published or sent.')}catch(error){message(error.message);save.disabled=false}}
       copy.onclick=async()=>{try{await navigator.clipboard.writeText(textarea.value+(pack.sourceCredits?.[index]?'\n\n'+pack.sourceCredits[index]:''));message('Draft copied with required research credits. Review every claim before using it.')}catch{message('Copy the draft and the source-credit line below it together.')}}
-      card.append(label,textarea,select,save,document.createTextNode(' '),copy);sources(card,draft.evidenceIds,pack.evidence);section.append(card)
+      card.append(label,textarea,select,save,document.createTextNode(' '),copy);sources(card,draft.evidenceIds,pack.evidence);if(draft.channel==='facebook')section.append(card);else{const other=el('details',null,'channel-details');other.append(el('summary','Adapt for '+draft.channel),card);section.append(other)}
       renderAICopies(card,pack,index,textarea)
       if(draft.visualBrief){card.append(el('h3','Visual brief · '+draft.visualBrief.format.replaceAll('_',' ')),el('p',draft.visualBrief.headline),el('p',draft.visualBrief.concept),el('p','Proposed alt text: '+draft.visualBrief.altText,'small'),el('p','Review the final image against this brief before using it.','small'))}
       if(pack.sourceCredits?.[index])card.append(el('p',pack.sourceCredits[index],'sources'))
@@ -127,14 +127,14 @@ function renderAICopies(card,pack,index,originalEditor){
  const ledger=state.draftReview
  if(!ledger)return
  const panel=el('section',null,'ai-copy-panel'),runs=ledger.runs.filter(r=>r.snapshot.packId===pack.id&&r.snapshot.index===index),current=runs.find(r=>r.snapshot.version===pack.version)
- panel.append(el('h3','Draft with Groq · check with DeepSeek'),el('p','Creates a separate copy using the saved text and cited sources. The check is advisory; you must review the exact copy. Originals stay in place.','small'))
+ panel.append(el('h3','Create and check a revised draft'),el('p','Creates a separate copy using the saved text and cited sources. The check is advisory; you must review the exact copy. Originals stay in place.','small'))
  const busy=ledger.runs.some(r=>['drafting','checking'].includes(r.status)),button=el('button','Draft and check a copy','secondary')
  button.type='button';button.disabled=!ledger.enabled||ledger.attempts>=ledger.attemptLimit||busy||!!current
  const key='growthAICopy-'+pack.id+'-'+index+'-'+pack.version
  button.onclick=async()=>{
   if(originalEditor.value!==pack.drafts[index].body)return message('Save or discard your original edits before creating a copy.')
   const requestId=sessionStorage.getItem(key)||crypto.randomUUID();sessionStorage.setItem(key,requestId);button.disabled=true
-  message('Groq is drafting a separate copy, then DeepSeek will check it. You can refresh later; retries reuse the saved attempt.')
+  message('Preparing and checking a separate draft copy. You can refresh later; retries reuse the saved attempt.')
   try{await api('draft-reviews/start',{requestId,packId:pack.id,index,version:pack.version});await load();sessionStorage.removeItem(key);message('AI copy and advisory check saved. Human review is still required.')}
   catch(error){message(error.message);await load().catch(()=>{});if(state?.draftReview?.runs.some(r=>r.requestId===requestId&&!['drafting','checking'].includes(r.status)))sessionStorage.removeItem(key)}
  }
