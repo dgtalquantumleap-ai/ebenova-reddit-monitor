@@ -38,6 +38,7 @@ import { loadEnv } from './lib/env.js'
 import { makeCorsMiddleware } from './lib/cors.js'
 import {createProductionGrowthGateway} from './lib/growth/production.js'
 import helmet from 'helmet'
+import {setupSourceCatalog} from './lib/setup-source-catalog.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname  = dirname(__filename)
@@ -482,12 +483,7 @@ app.get('/v1/admin/monitor-diagnostics', async (req, res) => {
 // Replaces the hardcoded 9-platform chip list that was 4 platforms behind
 // the actual VALID_PLATFORMS set.
 app.get('/v1/platforms', (req, res) => {
-  const platforms = VALID_PLATFORMS.map(id => ({
-    id,
-    label:    PLATFORM_LABELS[id] || id,
-    emoji:    PLATFORM_EMOJIS[id] || '•',
-    disabled: PLATFORM_DISABLED[id] || null,
-  }))
+  const platforms = setupSourceCatalog()
   res.json({ success: true, platforms, count: platforms.length })
 })
 
