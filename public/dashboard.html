@@ -401,7 +401,7 @@ hr.div{border:none;border-top:1px solid #F1F5F9;margin:18px 0}
 .fb-success-sub{font-size:13px;color:#64748B}
 .fb-error{font-size:12px;color:#EF4444;margin-top:10px;font-weight:500}
 </style>
-<link rel="stylesheet" href="/mobile.css">
+<link rel="stylesheet" href="/mobile.css"><link rel="stylesheet" href="/dashboard-usability.css">
 </head>
 <body>
 <div id="root"></div>
@@ -482,20 +482,20 @@ function AuthModal({ onSave }) {
       <div className="term-card">
         <div className="term-head">
           <div className="term-dots"><span></span><span></span><span></span></div>
-          <div className="term-title">EBNV-1 // ACCESS REQUEST</div>
-          <div className="term-status">{sent ? 'TRANSMITTED' : 'STANDBY'}</div>
+          <div className="term-title">EBENOVA INSIGHTS</div>
+          <div className="term-status">{sent ? 'EMAIL SENT' : 'SIGN IN'}</div>
         </div>
         <div className="term-body">
           {!sent ? (
             <>
-              <div className="term-eyebrow">SECURE SIGN-IN // MAGIC LINK</div>
-              <h2 className="term-h" id="term-h">Open the <em>terminal.</em></h2>
+              <div className="term-eyebrow">EMAIL SIGN-IN</div>
+              <h2 className="term-h" id="term-h">Sign in to <em>Insights.</em></h2>
               {inviteCode && (
                 <div style={{background:'rgba(255,107,53,.08)',border:'1px solid rgba(255,107,53,.3)',color:'#FF6B35',padding:'10px 14px',borderRadius:6,fontSize:12,fontWeight:600,letterSpacing:'.5px',marginBottom:14,fontFamily:"'JetBrains Mono',monospace"}}>
                   ✦ DEMO INVITE ACTIVE · GROWTH PLAN · 30 DAYS
                 </div>
               )}
-              <p className="term-sub">Enter your email — we send you a magic link. No password, no setup, no credit card. You're inside the live feed in under a minute.</p>
+              <p className="term-sub">Enter your email to receive a sign-in link. You can explore a fictional sample without an account.</p>
               <input
                 className="term-input"
                 type="email"
@@ -509,14 +509,14 @@ function AuthModal({ onSave }) {
               {err && <div className="term-error">// ERROR · {err}</div>}
               <button className="term-btn" onClick={submit} disabled={loading||!email.includes('@')} aria-label="Request magic login link">
                 {loading
-                  ? <><span className="term-spin">◐</span> TRANSMITTING…</>
-                  : <>REQUEST ACCESS <span style={{fontSize:16}}>→</span></>}
+                  ? <><span className="term-spin">◐</span> Sending…</>
+                  : <>Send sign-in link <span style={{fontSize:16}}>→</span></>}
               </button>
-              <div className="term-meta"><b>●</b> FREE FOREVER · NO CREDIT CARD · 60-SEC SETUP</div>
+              <div className="term-meta"><b>●</b> NO PASSWORD NEEDED</div><a href="/growth/sample" style={{display:"inline-block",marginTop:16,color:"#b7d9c5"}}>Explore a fictional sample</a>
             </>
           ) : (
             <>
-              <div className="term-eyebrow">TRANSMISSION COMPLETE</div>
+              <div className="term-eyebrow">CHECK YOUR EMAIL</div>
               <h2 className="term-h" id="term-h">Check your <em>inbox.</em></h2>
               <div className="term-success">
                 <div className="term-success-row">MAGIC LINK SENT</div>
@@ -967,7 +967,7 @@ function Sidebar({ tab, setTab, userEmail, plan, monitorCount, draftCount, onSig
   const items = [
     { id:'find',   icon:'ph-magnifying-glass-plus', label:'Find Customers' },
     { id:'feed',   icon:'ph-newspaper',             label:'Monitor Feed', count: monitorCount > 0 ? monitorCount : null },
-    { id:'drafts', icon:'ph-pencil-line',           label:'Drafts',       count: draftCount > 0 ? draftCount : null },
+    { id:'drafts', icon:'ph-pencil-line',           label:'Monitor replies',       count: draftCount > 0 ? draftCount : null },
   ];
 
   return (
@@ -2508,14 +2508,14 @@ function DraftsFeed({ apiKey, monitors, onDraftCount }) {
   if (!monitors.length) return (
     <>
       <div className="page-header">
-        <div><h1 className="page-title">Drafts</h1><p className="page-subtitle">AI-drafted replies ready to review and send</p></div>
+        <div><h1 className="page-title">Monitor replies</h1><p className="page-subtitle">Monitor reply drafts · review before using</p></div>
       </div>
       <div className="page-body">
         <div className="card">
           <div className="empty">
             <div className="empty-icon"><i className="ph ph-pencil-line"></i></div>
             <div className="empty-title">No monitors yet</div>
-            <div className="empty-desc">Head to Find Customers to set up a monitor. Drafts appear here once Ebenova finds and drafts replies to matching posts.</div>
+            <div className="empty-desc">These are replies from existing monitors, not your marketing posts. Explore a sample or open saved campaign drafts from the workspace link above.</div>
           </div>
         </div>
       </div>
@@ -2526,7 +2526,7 @@ function DraftsFeed({ apiKey, monitors, onDraftCount }) {
     <>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Drafts</h1>
+          <h1 className="page-title">Monitor replies</h1>
           <p className="page-subtitle">
             {loading ? 'Loading…' : allMatches.length > 0 ? `${allMatches.length} draft${allMatches.length === 1 ? '' : 's'} waiting — sorted by priority` : 'No drafts waiting'}
           </p>
@@ -2596,7 +2596,7 @@ function MonitorModeSelector({ value, onChange }) {
         style={{
           textAlign: 'left', padding: '16px 18px', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit',
           border:     selected ? '1.5px solid #FF6B35'   : '1px solid #E2E8F0',
-          background: selected ? 'rgba(255,107,53,.06)'  : '#fff',
+          background: selected ? '#e9eee5' : '#fff',
         }}>
         <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:6}}>
           <i className={`ph-bold ${meta.icon}`} style={{color: selected ? '#FF6B35' : '#64748B'}}></i>
@@ -2613,7 +2613,7 @@ function MonitorModeSelector({ value, onChange }) {
     )
   }
   return (
-    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginBottom:28}}>
+    <div className="monitor-mode-grid" style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)',gap:12,marginBottom:28}}>
       <Card id="keyword" />
       <Card id="builder_tracker" />
     </div>
@@ -2906,7 +2906,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
         <div className="page-header">
           <div>
             <h1 className="page-title">Find <em style={{fontStyle:'italic',color:'#FF6B35',fontWeight:400}}>customers</em></h1>
-            <p className="page-subtitle">Tell me about your business in a sentence or two. I'll find Reddit threads where buyers are talking — right now.</p>
+            <p className="page-subtitle">Describe your business to prepare monitoring keywords. Source access and results vary; no customers or response times are guaranteed.</p>
           </div>
           <span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:10,color:'#9A3412',background:'#FFF7F2',border:'1px solid #FED7AA',padding:'5px 10px',borderRadius:999,letterSpacing:1.5,display:'inline-flex',alignItems:'center',gap:6}}>
             <span style={{width:5,height:5,borderRadius:'50%',background:'#FF6B35'}}></span> STEP 1 OF 3 · INPUT
@@ -2929,7 +2929,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
               <div style={{fontSize:13,color:'#475569',marginBottom:10}}>
                 Pick a vertical to pre-fill keywords + platforms. You can edit everything on the next screen.
               </div>
-              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:8}}>
+              <div className="preset-grid" style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:8}}>
                 {presets.map(p => {
                   const selected = appliedPresetId === p.id
                   return (
@@ -2997,18 +2997,18 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
             // PROMPT · WHAT TO TRACK
           </div>
           <h2 style={{fontFamily:"'Crimson Pro',Georgia,serif",fontSize:36,fontWeight:700,letterSpacing:-1,lineHeight:1.05,marginBottom:14}}>
-            What to <em style={{fontStyle:'italic',color:'#FF6B35',fontWeight:400}}>track</em>.<br/>I'll find your next customer in 4 seconds.
+            What would you like to monitor?
           </h2>
-          <p style={{color:'#475569',fontSize:15,lineHeight:1.65,maxWidth:620,marginBottom:30}}>
-            Enter topics, pain points, or competitor names your potential customers discuss. 2–3 sentences works best.
+          <p id="monitor-setup-help" style={{color:'#a9b6c7',fontSize:15,lineHeight:1.65,maxWidth:620,marginBottom:30}}>
+            Enter topics or business questions you want to understand. Nothing is published or sent by preparing these settings.
           </p>
-          <textarea className="inp" rows={5} value={description} onChange={e=>setDescription(e.target.value)}
+          <label className="label" htmlFor="business-description">What does your business do?</label><textarea id="business-description" aria-describedby="monitor-setup-help" className="inp" rows={5} value={description} onChange={e=>setDescription(e.target.value)}
             style={{padding:'18px 20px',fontSize:15,lineHeight:1.65,fontFamily:'inherit'}}
             placeholder="e.g. I run a small SEO agency. We help SaaS startups get their first 10k organic visitors. Most clients come to us frustrated with content agencies that didn't move the needle."
           />
           <div style={{marginTop:10,display:'flex',alignItems:'center',gap:10}}>
             <div style={{flex:1}}>
-              <input className="inp" type="url" value={websiteUrl} onChange={e=>setWebsiteUrl(e.target.value)}
+              <label className="label" htmlFor="business-website">Business website (optional)</label><input id="business-website" className="inp" type="url" value={websiteUrl} onChange={e=>setWebsiteUrl(e.target.value)}
                 style={{padding:'10px 14px',fontSize:13,fontFamily:"'JetBrains Mono',monospace"}}
                 placeholder="https://yourproduct.com — optional, makes keywords sharper"
               />
@@ -3021,7 +3021,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
             </button>
           </div>
           <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,color:'#94A3B8',letterSpacing:1,marginTop:24,display:'flex',gap:18,flexWrap:'wrap'}}>
-            <span><b style={{color:'#16A34A'}}>●</b> 4-SECOND ANALYSIS</span><span>9 PLATFORMS</span><span>NO COMMITMENT — REVIEW BEFORE SAVING</span>
+            <span><b style={{color:'#16A34A'}}>●</b> REVIEW BEFORE ACTIVATION</span><span>SOURCE AVAILABILITY VARIES</span><span>NO COMMITMENT — REVIEW BEFORE SAVING</span>
           </div>
           </>
           )}
@@ -4683,10 +4683,7 @@ function App() {
       if (r.ok) {
         setUserEmail(r.data.email||''); setPlan(r.data.plan||'starter');
         setGrowthAvailable(r.data.growthDeskAvailable===true);
-        if (r.data.isOnboarded === false) setShowOnboarding(true);
-        else if (!localStorage.getItem('ebi_tour_seen')) {
-          setTimeout(() => setShowTour(true), 1200);
-        }
+        // Optional onboarding and tours remain user-triggered; do not block the first useful task.
       }
       else if (r.status===401||r.status===403) signOut();
     });
@@ -4707,7 +4704,7 @@ function App() {
   if (!apiKey || showAuth) return <AuthModal onSave={handleSave} />;
 
   return (
-    <div className="layout">
+    <div className="layout"><a className="skip" href="#workspace-main">Skip to content</a>
       {showOnboarding && (
         <OnboardingWizard
           apiKey={apiKey}
@@ -4719,13 +4716,13 @@ function App() {
       <MobileTopBar tab={tab} />
       <Sidebar tab={tab} setTab={setTab} userEmail={userEmail} plan={plan} monitorCount={monitors.length} draftCount={draftCount} onSignOut={signOut} onHelp={() => setShowHelp(true)} onTour={() => setShowTour(true)} growthAvailable={growthAvailable} onGrowth={openGrowth} />
       <FeedbackWidget apiKey={apiKey} />
-      <div className="main">
-        {growthAvailable && <div style={{padding:'12px 24px',background:'#eef3ed',color:'#163e3b',display:'flex',alignItems:'center',gap:16,flexWrap:'wrap'}}><span>Front Desk campaign drafts are ready for review.</span><button onClick={openGrowth} style={{padding:'8px 14px',border:'1px solid #17645d',borderRadius:6,background:'white',color:'#163e3b',cursor:'pointer'}}>Open Growth Desk</button></div>}
+      <main id="workspace-main" tabIndex={-1} className="main">
+        <div className="sample-entry"><a href="/growth/sample">Explore a sample</a><span>Fictional example · no setup or AI request</span>{growthAvailable && <button className="btn btn-primary" onClick={openGrowth}>Open saved marketing drafts</button>}</div>
         {tab==='find'     && <FindCustomers apiKey={apiKey} onMonitorCreated={()=>{ loadMonitors(); setTab('feed'); }} />}
         {tab==='feed'     && <MatchesFeed apiKey={apiKey} monitors={monitors} onGoToSettings={() => setTab('settings')} />}
         {tab==='drafts'   && <DraftsFeed apiKey={apiKey} monitors={monitors} onDraftCount={setDraftCount} />}
         {tab==='settings' && <Settings apiKey={apiKey} userEmail={userEmail} plan={plan} onSignOut={signOut} monitors={monitors} onRefresh={loadMonitors} />}
-      </div>
+      </main>
       <MobileBottomNav tab={tab} setTab={setTab} onHelp={() => setShowHelp(true)} onSignOut={signOut} />
     </div>
   );

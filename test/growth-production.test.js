@@ -11,6 +11,21 @@ import {generateKeyPairSync} from 'node:crypto'
 import {openGrowthBackup,signGrowthBackupRequest} from '../lib/growth/backup.js'
 const owner='owner@example.test'
 const config={GROWTH_DESK_ENABLED:'true',GROWTH_DESK_OWNER:owner,APP_URL:'https://ebenova.org',RAILWAY_VOLUME_MOUNT_PATH:'/data',RAILWAY_REPLICA_COUNT:'1'}
+
+test('production sample is anonymous while saved campaigns stay owner-only, unchanged and distribution-disabled',async t=>{
+ const s=await fixture(t),headers={origin:'https://ebenova.org','content-type':'application/json'}
+ assert.equal((await s.request('/api/growth/state')).status,401)
+ const login=await s.request('/api/growth/login',{method:'POST',headers,body:JSON.stringify({apiKey:'owner-test-key-00000000'})})
+ const cookie=login.headers.get('set-cookie').split(';')[0]
+ const before=await (await s.request('/api/growth/state',{headers:{cookie}})).json()
+ const sample=await s.request('/growth/sample');assert.equal(sample.status,200);assert.match(await sample.text(),/Fictional example/)
+ const html=await (await s.request('/growth')).text();assert.match(html,/data-login-mode="insights"/);assert.match(html,/growth-usability.js/);assert.doesNotMatch(html,/growth-weekly/)
+ const after=await (await s.request('/api/growth/state',{headers:{cookie}})).json()
+ assert.deepEqual(after.packs,before.packs);assert.equal(Object.keys(after.packs).length,7)
+ assert.equal(after.distributionEnabled,false);assert.equal(after.scheduling.publishingEnabled,false)
+ assert.ok(Object.values(after.packs).every(p=>p.drafts.every(d=>d.status==='draft')))
+ assert.equal((await s.request('/api/growth/facebook/publish',{method:'POST',headers:{...headers,cookie,'x-csrf-token':after.csrf},body:'{}'})).status,404)
+})
 test('production signed signup endpoint is explicit internal-only; owner reads aggregates without raw identifiers',async t=>{
  const workspaceId='86fefa18-cb54-4ca7-85ed-2215267afcc1',secret='c'.repeat(64),env={...config,GROWTH_FRONTDESK_LIVE_ENABLED:'true',GROWTH_FRONTDESK_LIVE_WORKSPACE:workspaceId,GROWTH_FRONTDESK_LIVE_SECRET:secret};
  const s=await fixture(t,{env}),observedAt=new Date().toISOString(),body=JSON.stringify({schema:2,eventId:'fd-'+createHash('sha256').update(JSON.stringify([workspaceId,'signup_observed','live'])).digest('hex'),workspaceId,environment:'live',type:'signup_observed',basis:'existing_workspace',registeredAt:null,observedAt}),timestamp=String(Math.floor(Date.now()/1000));
