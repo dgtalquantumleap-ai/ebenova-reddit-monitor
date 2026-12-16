@@ -1,3 +1,4 @@
+import {createBusinessApp} from './lib/business/app.js'
 import {createGrowthStore} from './lib/growth/store.js'
 import {createGrowthWorkflow} from './lib/growth/workflow.js'
 import {createGrowthApp} from './lib/growth/server.js'
@@ -34,13 +35,15 @@ try{
 }catch{
  console.error('[growth] Acquisition suppression unavailable; its checks remain closed')
 }
+const businessMailbox=new Map()
+const business=await createBusinessApp({directory:join(dirname(process.env.GROWTH_DATA_PATH||'/data/growth/state.json'),'business-workspaces'),origin:process.env.GROWTH_ORIGIN,secureCookies:process.env.GROWTH_LOCAL_HTTP!=='true',allowedEmails:['owner-a@example.invalid','owner-b@example.invalid'],deliverLogin:async message=>businessMailbox.set(message.email,{...message,expiresAt:Date.now()+600000})})
 const workflow=createGrowthWorkflow({store})
 const providerName=process.env.GROWTH_IMAGE_PROVIDER||'openai'
 const media=createImageWorkflow({store,directory:join(dirname(process.env.GROWTH_DATA_PATH||'/data/growth/state.json'),'images'),enabled:process.env.GROWTH_IMAGES_ENABLED==='true',providerName,key:providerName==='cloudflare'?process.env.GROWTH_CLOUDFLARE_AI_TOKEN:process.env.GROWTH_IMAGE_API_KEY,accountId:process.env.GROWTH_CLOUDFLARE_ACCOUNT_ID,spendApproved:process.env.GROWTH_IMAGE_SPEND_APPROVED==='true'})
 const facebook=createFacebookConnection({token:process.env.GROWTH_FACEBOOK_PAGE_TOKEN})
 const scheduler=createSchedulingWorkflow({store})
 const draftReview=createDraftReviewWorkflow({store,enabled:process.env.GROWTH_DRAFT_CHECK_ENABLED==='true'&&!!process.env.GROQ_API_KEY&&!!process.env.DEEPSEEK_API_KEY})
-const backup=createGrowthBackupHandler({readSnapshot:()=>store.read(),enabled:process.env.GROWTH_BACKUP_ENABLED==='true',secret:process.env.GROWTH_BACKUP_SECRET,publicKey:process.env.GROWTH_BACKUP_PUBLIC_KEY,scope:'staging'})
+const backup=createGrowthBackupHandler({readSnapshot:async()=>({...await store.read(),businessWorkspaces:await business.snapshot()}),enabled:process.env.GROWTH_BACKUP_ENABLED==='true',secret:process.env.GROWTH_BACKUP_SECRET,publicKey:process.env.GROWTH_BACKUP_PUBLIC_KEY,scope:'staging'})
 if(process.env.GROWTH_FRONTDESK_LIVE_ENABLED==='true'&&process.env.GROWTH_FRONTDESK_SANDBOX_ENABLED==='true')throw Error('Only one explicit Front Desk result environment may be enabled')
 const resultEnvironment=process.env.GROWTH_FRONTDESK_LIVE_ENABLED==='true'?'live':'sandbox'
 const resultWorkspace=resultEnvironment==='live'?process.env.GROWTH_FRONTDESK_LIVE_WORKSPACE:process.env.GROWTH_FRONTDESK_SANDBOX_WORKSPACE
@@ -48,6 +51,6 @@ const frontDeskResults=resultWorkspace?await createFrontDeskResults({store,works
 // Explicit internal live or sandbox scope; no provider credential or public publishing access.
 const frontDeskResultHandler=createFrontDeskResultHandler({results:frontDeskResults,enabled:process.env.GROWTH_FRONTDESK_SANDBOX_ENABLED==='true'||process.env.GROWTH_FRONTDESK_LIVE_ENABLED==='true',secret:resultEnvironment==='live'?process.env.GROWTH_FRONTDESK_LIVE_SECRET:process.env.GROWTH_FRONTDESK_SANDBOX_SECRET})
 const weeklyReview=await createStagingWeeklyReview({store,env:process.env})
-const app=createGrowthApp({workflow,weeklyReview,weeklyIntakeEnabled:process.env.GROWTH_WEEKLY_REAL_INTAKE_ENABLED==='true',frontDeskResults,frontDeskResultHandler,outcomeTracking:createOutcomeTracking({store}),campaignProfiles:createCampaignProfiles({store}),buyerConversations:createBuyerConversations({store}),draftReview,backup,media,facebook,scheduler,emailSuppression,acquisitionSuppression,editorialImport:createEditorialImporter({store}),signalPipeline:createSignalPipeline({store,workflow}),password:process.env.GROWTH_ACCESS_PASSWORD,origin:process.env.GROWTH_ORIGIN,secureCookies:process.env.GROWTH_LOCAL_HTTP!=='true',liveEnabled:process.env.GROWTH_LIVE_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY})
+const app=createGrowthApp({business,businessMailbox,workflow,weeklyReview,weeklyIntakeEnabled:process.env.GROWTH_WEEKLY_REAL_INTAKE_ENABLED==='true',frontDeskResults,frontDeskResultHandler,outcomeTracking:createOutcomeTracking({store}),campaignProfiles:createCampaignProfiles({store}),buyerConversations:createBuyerConversations({store}),draftReview,backup,media,facebook,scheduler,emailSuppression,acquisitionSuppression,editorialImport:createEditorialImporter({store}),signalPipeline:createSignalPipeline({store,workflow}),password:process.env.GROWTH_ACCESS_PASSWORD,origin:process.env.GROWTH_ORIGIN,secureCookies:process.env.GROWTH_LOCAL_HTTP!=='true',liveEnabled:process.env.GROWTH_LIVE_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY})
 const server=app.listen(Number(process.env.PORT||3034),process.env.GROWTH_BIND||'0.0.0.0',()=>console.log('[growth] Draft-only staging ready; no collectors or distribution workers'))
-process.on('SIGTERM',()=>server.close(()=>process.exit(0)))
+process.on('SIGTERM',()=>server.close(async()=>{await business.close();process.exit(0)}))
