@@ -10,21 +10,18 @@ import {normalizeSalonResearch} from '../lib/growth/discovery.js'
 import {createSchedulingWorkflow} from '../lib/growth/scheduling.js'
 import {createEditorialImporter} from '../lib/growth/editorial.js'
 import {frontDeskWeek} from '../content/frontdesk-week-one.js'
-import {createBuyerConversations} from '../lib/growth/buyer-conversations.js'
-import {createCampaignProfiles} from '../lib/growth/campaign-profiles.js'
-import {createOutcomeTracking} from '../lib/growth/outcome-tracking.js'
 
 const password='test-only-access-password-000000000000'
 const origin='http://localhost:3000'
 const sample={themes:[{title:'Business questions',observation:'Ebenova handles business questions.',hypothesis:'Salon owners may need this support.',evidenceIds:['owned-frontdesk']}],drafts:['linkedin','facebook','instagram'].map(channel=>({channel,title:'Help while you work',body:'Explore an AI front desk for business questions and callback requests.',evidenceIds:['owned-frontdesk']})),websiteBrief:{title:'Explain integrations',body:'Explain supported booking connections and confirmation requirements.',evidenceIds:['owned-booking']}}
-async function server(t,{live=true,discover,facebook,scheduling=false,signalPipeline,buyer=false,profiles=false,tracking=false}={}){
+async function server(t,{live=true,discover,facebook,scheduling=false,signalPipeline}={}){
   let calls=0
   const dir=await mkdtemp(join(tmpdir(),'growth-http-'))
   const store=await createGrowthStore(join(dir,'data.json'))
   const fixture=structuredClone(sample)
   if(scheduling)fixture.drafts[1].visualBrief={format:'single_image',headline:'Answer questions while you work',concept:'A branded illustrative question card for salon owners.',altText:'An illustrative question card for salon owners.'}
   const workflow=createGrowthWorkflow({store,discover,generate:async()=>{calls++;return {ok:true,text:JSON.stringify(fixture),model:'synthetic-test'}}})
-  const app=createGrowthApp({workflow,password,origin,secureCookies:false,liveEnabled:live,facebook,signalPipeline,outcomeTracking:tracking?createOutcomeTracking({store}):undefined,campaignProfiles:profiles?createCampaignProfiles({store}):undefined,buyerConversations:buyer?createBuyerConversations({store}):undefined,scheduler:scheduling?createSchedulingWorkflow({store}):undefined,editorialImport:createEditorialImporter({store})})
+  const app=createGrowthApp({workflow,password,origin,secureCookies:false,liveEnabled:live,facebook,signalPipeline,scheduler:scheduling?createSchedulingWorkflow({store}):undefined,editorialImport:createEditorialImporter({store})})
   const http=app.listen(0,'127.0.0.1');await new Promise(resolve=>http.once('listening',resolve))
   t.after(()=>new Promise(resolve=>http.close(resolve)))
   const url=`http://127.0.0.1:${http.address().port}`
@@ -35,48 +32,6 @@ async function server(t,{live=true,discover,facebook,scheduling=false,signalPipe
   const post=(path,body,headers={})=>request(path,{method:'POST',headers:{origin,cookie,'x-csrf-token':csrf,'content-type':'application/json',...headers},body:JSON.stringify(body)})
   return {request,cookie,csrf,post,calls:()=>calls,store}
 }
-
-test('tracking rehearsal is authenticated, origin/CSRF guarded, synthetic-only and disconnected in production composition',async t=>{
- const s=await server(t,{tracking:true,live:false}),base='/api/growth/tracking/'
- assert.equal((await s.request(base+'state')).status,401)
- assert.equal((await s.post(base+'create',{}, {'x-csrf-token':''})).status,403)
- assert.equal((await s.post(base+'create',{}, {origin:'https://evil.test'})).status,403)
- const state=await(await s.request('/api/growth/state',{headers:{cookie:s.cookie}})).json(),proposal=state.outcomeTracking.approvedProposals[0]
- const c=await(await s.post(base+'create',{requestId:'http-campaign-001',profileId:'ebenova',proposalIndex:0,sourceHash:proposal.sourceHash,acknowledge:true})).json()
- const one=await(await s.post(base+'rehearse',{id:c.id,acknowledge:true})).json(),two=await(await s.post(base+'rehearse',{id:c.id,acknowledge:true})).json()
- assert.equal(one.synthetic.events,8);assert.deepEqual(two,one);assert.equal(one.real.payments,null);assert.equal(one.liveConnected,false)
- assert.equal((await s.post(base+'fixture',{verified:true})).status,400)
- for(const path of [base+'live',base+'send','/webhooks/stripe'])assert.equal((await s.post(path,{})).status,404)
- const after=await(await s.request('/api/growth/state',{headers:{cookie:s.cookie}})).json();assert.ok(!('events' in after.outcomeTracking));assert.equal(s.calls(),0)
- const absent=await server(t,{live:false});assert.equal((await absent.post(base+'create',{})).status,503)
-})
-
-test('campaign profile overview is metadata-only; individual content and writes require the protected internal session',async t=>{
- const s=await server(t,{profiles:true,live:false}),base='/api/growth/campaign-profiles/'
- assert.equal((await s.request(base+'ebenova')).status,401)
- assert.equal((await s.post(base+'save',{}, {'x-csrf-token':''})).status,403)
- assert.equal((await s.post(base+'save',{}, {origin:'https://evil.test'})).status,403)
- const profile=await(await s.request(base+'ebenova',{headers:{cookie:s.cookie}})).json();assert.equal(profile.proposals.length,3);assert.equal(profile.publishingEnabled,false)
- const overview=await(await s.request('/api/growth/state',{headers:{cookie:s.cookie}})).json();assert.equal(overview.campaignProfiles.length,3);assert.ok(overview.campaignProfiles.every(x=>!x.fields&&!x.proposals))
- assert.equal((await s.request(base+'unknown',{headers:{cookie:s.cookie}})).status,400)
- for(const action of ['send','publish'])assert.equal((await s.post(base+action,{})).status,404)
- assert.equal(s.calls(),0)
- const absent=await server(t,{live:false});assert.equal((await absent.request(base+'ebenova',{headers:{cookie:absent.cookie}})).status,503)
-})
-
-test('buyer conversation commands require auth, origin and CSRF; absent production injection remains disabled',async t=>{
- const s=await server(t,{buyer:true,live:false}),path='/api/growth/buyers/create'
- const input={requestId:'http-buyer-0001',label:'Barbershop test A',businessType:'barbershop',topic:'callbacks',question:'How do we hand off callback requests to staff?',sourceKind:'synthetic',acknowledge:true}
- assert.equal((await s.request(path,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(input)})).status,401)
- assert.equal((await s.post(path,input,{'x-csrf-token':''})).status,403)
- assert.equal((await s.post(path,input,{origin:'https://evil.test'})).status,403)
- assert.equal((await s.post(path+'?send=true',input)).status,400)
- const created=await s.post(path,input);assert.equal(created.status,200);const r=await created.json();assert.equal(r.demoReply,null)
- const state=await (await s.request('/api/growth/state',{headers:{cookie:s.cookie}})).json();assert.equal(state.buyerConversations.items.length,1);assert.equal(state.buyerConversations.publishingEnabled,false)
- assert.equal(s.calls(),0)
- for(const command of ['send','publish'])assert.equal((await s.post('/api/growth/buyers/'+command,input)).status,404)
- const absent=await server(t,{live:false});assert.equal((await absent.post(path,input)).status,503)
-})
 
 test('campaign readiness stays authenticated and public preview serves only reviewed assets',async t=>{
  const s=await server(t,{live:false,scheduling:true})

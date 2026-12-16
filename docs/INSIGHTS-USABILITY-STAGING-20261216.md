@@ -1,5 +1,13 @@
 # Insights usability staging handover
 
+## Approved production promotion — December 16
+
+The owner subsequently authorized final checks, merge and production deployment of PR #117. The release candidate is now based on current production `23d152849062f07266d0b169f16f9936c62ea48c`, with only this usability change applied. Unrelated staging features are excluded; package manifests, gateway authorization, storage schemas, worker entrypoints and provider configuration are unchanged from production. The staging-only weekly review UI is not imported.
+
+The production-based suite passed 1,179 tests with one skipped. A new gateway test checks anonymous sample access, owner-only saved state, unchanged seven draft packs, disabled distribution and rejected publication. Dependency audit found zero advisories. Additional browser checks verified 44px navigation targets, improved green-rail contrast, mobile main x=0 and keyboard skip focus. Full release verification is recorded separately with the deployed commit and outcome.
+
+Production rollback: redeploy the prior production commit `23d152849062f07266d0b169f16f9936c62ea48c` to only `ebenova-insights` in its existing production environment, preserving all variables and `/data`. No data migration or data rollback is part of this release. The original staging-only scope and rollback below are historical staging instructions.
+
 Scope: repairs from the December 16 UI audit. This is a staging-only change, based on the staging service's pinned `7b941384cbc7311df8507ea39ed64ff897911e7d`. No production merge or deployment is included.
 
 ## What changed

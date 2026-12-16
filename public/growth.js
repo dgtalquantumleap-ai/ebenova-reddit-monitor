@@ -1,4 +1,4 @@
-let state,csrf='',showPackId=null,currentProfile=null,profileDirty=false,pendingRequest=JSON.parse(sessionStorage.getItem('growthPending')||'null')
+let state,csrf='',showPackId=null,pendingRequest=JSON.parse(sessionStorage.getItem('growthPending')||'null')
 const $=id=>document.getElementById(id)
 const el=(tag,text,className)=>{const node=document.createElement(tag);if(text)node.textContent=text;if(className)node.className=className;return node}
 function message(text){$('message').textContent=text}
@@ -8,16 +8,13 @@ async function api(path,body){
   if(!response.ok){if(response.status===401){$('desk').hidden=true;$('login').hidden=false;$('logout').hidden=true}throw new Error(data.error||'Request failed')}
   return data
 }
-async function load(){state=await api('state');csrf=state.csrf;if(!state.campaignProfiles)currentProfile=null;else if(!profileDirty)currentProfile=await api('campaign-profiles/'+(currentProfile?.id||'ebenova'));$('login').hidden=true;$('desk').hidden=false;$('logout').hidden=false;render();document.dispatchEvent(new CustomEvent('growth-state-loaded',{detail:{weeklyReviewEnabled:state.weeklyReviewEnabled,csrf}}))}
-document.addEventListener('weekly-review-saved',()=>load().catch(error=>message(error.message)))
+async function load(){state=await api('state');csrf=state.csrf;$('login').hidden=true;$('desk').hidden=false;$('logout').hidden=false;render()}
 function sources(parent,ids,evidence){
   const p=el('p','Sources: '+ids.map(id=>evidence.find(item=>item.id===id)?.title||id).join('; '),'sources');parent.append(p)
 }
 function render(){
   renderReadiness()
-  renderTracking()
-  renderProfiles()
-  renderBuyers()
+  renderFrontDeskResults()
   $('signal-pilot').hidden=!state.signalPipelineEnabled
   const signal=state.signalConnection
   $('signal-status').textContent=signal?`${signal.status} · ${signal.source}. ${signal.status==='complete'?'A separate three-channel pack is saved as drafts with source credits.':signal.status==='running'?'Source check is in progress.':'The attempt is retained. No automatic retry or publication.'}`:'Not connected yet. One source check uses the existing discovery allowance; retries reuse the saved result.'
@@ -164,95 +161,11 @@ function renderAICopies(card,pack,index,originalEditor){
  }
  card.append(panel)
 }
-function renderTracking(){
- const ledger=state.outcomeTracking,root=$('tracking-content');$('tracking-desk').hidden=!ledger;root.replaceChildren()
- if(!ledger)return
- const verified=state.frontDeskResults
- if(verified?.mode==='internal_live_results'){
-  const card=el('article',null,'buyer-card');card.append(el('h3','Verified Front Desk checkouts'),el('p','Live receiver configured for the internal Ebenova workspace.','small'),el('p','Verified paid checkouts: '+verified.live.payments),el('p','These results are separate from the rehearsal below. Revenue and campaign attribution are not linked.','small'));root.append(card)
- }
- root.append(el('p',ledger.notice,'small'))
- const form=el('form'),select=el('select'),label=el('label','Approved internal draft to rehearse'),ack=el('input'),ackLabel=el('label',null,'check'),create=el('button','Prepare synthetic campaign')
- select.setAttribute('aria-label','Approved internal draft to rehearse')
- for(const p of ledger.approvedProposals){const option=el('option',p.title);option.value=p.sourceHash;select.append(option)}
- label.append(select);ack.type='checkbox';ack.required=true;ackLabel.append(ack,document.createTextNode('Use this exact draft for a synthetic tracking rehearsal only. Publishing approval is separate.'))
- form.append(label,ackLabel,create)
- const available=()=>{create.disabled=ledger.campaigns.some(c=>c.snapshot.sourceHash===select.value);create.textContent=create.disabled?'Rehearsal campaign already prepared':'Prepare synthetic campaign'}
- select.onchange=available;available()
- form.onsubmit=async event=>{
-  event.preventDefault();const proposal=ledger.approvedProposals.find(p=>p.sourceHash===select.value),key='growthTrackingCreate-'+proposal.sourceHash,requestId=sessionStorage.getItem(key)||crypto.randomUUID();sessionStorage.setItem(key,requestId);create.disabled=true
-  try{await api('tracking/create',{requestId,profileId:'ebenova',proposalIndex:proposal.index,sourceHash:proposal.sourceHash,acknowledge:ack.checked});sessionStorage.removeItem(key);await load();message('Synthetic campaign reference saved. No post, message or call was made.')}catch(error){message(error.message);available()}
- };root.append(form)
- const labels={interest_reported:'Interest reported',enquiry_received:'Enquiry received',demo_requested:'Demo requested',signup_created:'Signup created',payment_succeeded:'Payment succeeded',activation_completed:'Receptionist activated',appointment_confirmed:'Appointment confirmed',work_completed:'Work completed'}
- for(const c of ledger.campaigns){
-  const card=el('article',null,'buyer-card');card.append(el('span','Synthetic only · not real results','badge'),el('h3',c.snapshot.title),el('p','Campaign reference: '+c.id,'small'))
-  const preview=el('details');preview.append(el('summary','Exact approved draft snapshot'),el('p',c.snapshot.caption));card.append(preview)
-  const counts=el('dl',null,'tracking-counts');for(const [type,label]of Object.entries(labels))counts.append(el('dt',label+' · synthetic journeys'),el('dd',String(c.synthetic.stages[type])))
-  card.append(counts,el('p',`Synthetic gross receipts: CA$${(c.synthetic.grossMinor.CAD/100).toFixed(2)} · US$${(c.synthetic.grossMinor.USD/100).toFixed(2)}. These are fixture amounts, not revenue.`,'small'))
-  const check=el('input'),checkLabel=el('label',null,'check'),run=el('button',c.synthetic.events?'Replay synthetic journey · check duplicates':'Run synthetic journey');check.type='checkbox';checkLabel.append(check,document.createTextNode('Run fixed synthetic events only; make no provider calls or real business changes.'));run.type='button';run.disabled=true;check.onchange=()=>{run.disabled=!check.checked}
-  run.onclick=async()=>{run.disabled=true;try{await api('tracking/rehearse',{id:c.id,acknowledge:check.checked});await load();message('Synthetic journey recorded. Replays reuse existing events and do not change verified Front Desk checkouts.')}catch(error){message(error.message);run.disabled=!check.checked}};card.append(checkLabel,run);root.append(card)
- }
-}
-function renderProfiles(){
- const root=$('profile-content'),selector=$('profile-selector'),profile=currentProfile
- $('profile-desk').hidden=!state.campaignProfiles
- if(profileDirty&&profile&&root.dataset.profileId===profile.id)return
- root.replaceChildren();selector.replaceChildren()
- if(!profile)return
- root.dataset.profileId=profile.id
- for(const meta of state.campaignProfiles){const option=el('option',meta.name);option.value=meta.id;option.selected=meta.id===profile.id;selector.append(option)}
- selector.onchange=async()=>{
-  if(profileDirty){selector.value=profile.id;return message('Save or discard your draft profile edits before switching businesses.')}
-  selector.disabled=true
-  try{currentProfile=await api('campaign-profiles/'+selector.value);renderProfiles()}catch(error){selector.value=profile.id;message(error.message)}finally{selector.disabled=false}
- }
- root.append(el('h3',profile.name),el('p','Owner confirmation pending · all proposals require human review.','notice'),el('p','Confirm services, area, claims, official link and owner permission before using any campaign. Placeholders are not verified business facts.','small'),el('p','Public website snapshot: '+profile.source.url+' · observed '+profile.source.observedOn+'. '+profile.source.notice,'small'))
- const details=el('details');details.append(el('summary','Edit draft offer and audience'))
- const form=el('form'),inputs={}
- for(const [key,label,max]of [['offer','Proposed offer or service',120],['audience','Intended customer audience',120],['area','Service area',80],['claims','Factual claims proposed for owner review',180],['restrictions','Restrictions and promises to avoid',180],['ctaUrl','Official enquiry link · optional, unverified',250]]){
-  const input=el(key==='claims'||key==='restrictions'?'textarea':'input'),fieldLabel=el('label',label);input.setAttribute('aria-label',label);input.value=profile.fields[key];input.maxLength=max;input.required=key!=='ctaUrl';input.minLength=key==='area'?2:8;if(key==='ctaUrl'){input.type='url';input.minLength=0}fieldLabel.append(input);inputs[key]=input;form.append(fieldLabel)
- }
- const notes=el('textarea'),ack=el('input'),ackLabel=el('label',null,'check'),save=el('button','Save draft profile'),discard=el('button','Discard unsaved profile edits','secondary')
- notes.required=true;notes.minLength=8;notes.maxLength=300;notes.placeholder='Explain what is proposed and what still needs owner confirmation.';notes.setAttribute('aria-label','Profile preparation notes');ack.type='checkbox';ack.required=true;ackLabel.append(ack,document.createTextNode('I checked for private data and understand this remains a proposal requiring owner permission and final content review.'))
- discard.type='button';discard.onclick=()=>{profileDirty=false;renderProfiles();message('Unsaved profile edits discarded.')}
- form.append(notes,el('p','Use public business facts only. Exclude customer information, contact details and performance guarantees. Saving does not establish owner approval.','small'),ackLabel,save,document.createTextNode(' '),discard)
- form.oninput=()=>{profileDirty=true;sessionStorage.removeItem('growthProfileRequest-'+profile.id)}
- form.onsubmit=async event=>{
-  event.preventDefault();save.disabled=selector.disabled=true;const key='growthProfileRequest-'+profile.id,requestId=sessionStorage.getItem(key)||crypto.randomUUID();sessionStorage.setItem(key,requestId)
-  try{await api('campaign-profiles/save',{profileId:profile.id,version:profile.version,requestId,fields:Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value])),notes:notes.value,acknowledge:ack.checked});sessionStorage.removeItem(key);profileDirty=false;await load();selector.disabled=false;message('Draft profile saved. Owner confirmation and final content approval remain required. Nothing was published.')}catch(error){message(error.message);save.disabled=selector.disabled=false}
- }
- details.append(form);root.append(details)
- for(const proposal of profile.proposals){const card=el('article',null,'buyer-card'),caption=el('textarea');caption.readOnly=true;caption.value=proposal.caption;caption.rows=5;caption.setAttribute('aria-label',profile.name+' · '+proposal.title);card.append(el('span','Draft proposal · not approved','badge'),el('h4',proposal.title),caption,el('p','Visual proposal: '+proposal.visualBrief),el('p',proposal.altText,'small'),el('p',proposal.notice,'small'));root.append(card)}
- const steps=el('ol');profile.nextSteps.forEach(step=>steps.append(el('li',step)));root.append(steps,el('p',profile.measurementNotice,'notice'))
-}
-function renderBuyers(){
- const root=$('buyer-items'),ledger=state.buyerConversations
- $('buyer-desk').hidden=!ledger
- root.replaceChildren()
- if(!ledger)return
- $('buyer-summary').textContent=`${ledger.items.length}/30 briefs · ${ledger.summary.synthetic} synthetic · ${ledger.summary.realInterested} real interest reports · ${ledger.summary.reportedMeetings} reported meetings. No verified sales or revenue attribution.`
- if(!ledger.items.length)root.append(el('p','Start with a synthetic question to rehearse. Your original posts and model budgets stay in place.','small'))
- const labels={researching:'Researching · no interest recorded',interested:'Affirmative interest reported',demo_shared:'Demo shared · manually reported',meeting_booked:'Meeting booked · manually reported',not_now:'Paused · no follow-up',opted_out:'Opted out · do not contact'}
- const options={researching:['researching','interested','not_now','opted_out'],interested:['interested','demo_shared','not_now','opted_out'],demo_shared:['demo_shared','meeting_booked','not_now','opted_out'],meeting_booked:['meeting_booked','not_now','opted_out'],not_now:['interested','opted_out'],opted_out:[]}
- for(const item of ledger.items){
-  const card=el('article',null,'buyer-card');card.append(el('h3',item.label),el('span',labels[item.status],'badge'),el('p',item.outcomeNotice,'notice'),el('p',item.problemHypothesis),el('p',item.nextStep))
-  if(item.nextFollowUp)card.append(el('p','Next follow-up review: '+item.nextFollowUp+' · review date only; no scheduled message.','small'))
-  for(const [title,body]of [['Interest-first opener',item.opener],['Demo reply · interest recorded',item.demoReply]])if(body){const label=el('label',title),draft=el('textarea');draft.readOnly=true;draft.value=body;draft.rows=4;draft.setAttribute('aria-label',title);label.append(draft);card.append(label)}
-  if(!item.demoReply&&!['not_now','opted_out'].includes(item.status))card.append(el('p','Demo reply is held until you record an affirmative response. You do not need to build a custom demo first.','small'))
-  const content=el('details');content.append(el('summary','Question → research → FAQ / SEO outline'),el('h4',item.contentBrief.title),el('p',item.contentBrief.notice,'small'))
-  const questions=el('ul'),outline=el('ol');item.contentBrief.researchQuestions.forEach(q=>questions.append(el('li',q)));item.contentBrief.outline.forEach(q=>outline.append(el('li',q)));content.append(questions,outline);card.append(content)
-  if(options[item.status].length){
-   const form=el('form'),select=el('select'),notes=el('textarea'),date=el('input'),ack=el('input'),check=el('label',null,'check'),save=el('button','Record next step')
-   select.setAttribute('aria-label','Reported conversation status');for(const value of options[item.status]){const option=el('option',labels[value]);option.value=value;select.append(option)}
-   notes.required=true;notes.minLength=8;notes.maxLength=400;notes.rows=2;notes.placeholder='Record the anonymized response or agreed next step.';notes.setAttribute('aria-label','Outcome notes')
-   date.type='date';date.value=item.nextFollowUp||'';date.setAttribute('aria-label','Next follow-up review date')
-   const dateLabel=el('label','Next follow-up review date · optional');dateLabel.append(date)
-   select.onchange=()=>{date.disabled=['not_now','opted_out'].includes(select.value);if(date.disabled)date.value=''}
-   ack.type='checkbox';ack.required=true;check.append(ack,document.createTextNode('I confirm this observation or synthetic rehearsal. This record does not send or approve publication.'))
-   form.append(select,notes,dateLabel,check,save);form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{await api('buyers/update',{id:item.id,version:item.version,status:select.value,notes:notes.value,acknowledge:ack.checked,nextFollowUp:date.value||null});await load();message('Next step recorded. No message was sent or scheduled.')}catch(error){message(error.message);save.disabled=false}};card.append(form)
-  }
-  root.append(card)
- }
+function renderFrontDeskResults(){
+ const view=state.frontDeskResults,root=$('frontdesk-results-content');$('frontdesk-results').hidden=view?.mode!=='internal_live_results';root.replaceChildren()
+ if(view?.mode!=='internal_live_results')return
+ const f=view.funnel
+ root.append(el('h3',f.status==='first_payment_verified'?'First payment verified':f.status==='awaiting_first_payment'?'Awaiting first verified payment':'Awaiting workspace observation'),el('p','Existing internal workspace observed: '+f.signupsObserved),el('p','Workspaces with a verified first payment: '+f.firstPaymentsVerified),el('p','Original signup date is unknown. This records an existing workspace observed when tracking began.','small'),el('p','Payment is independently verified by Front Desk against Stripe. Revenue, renewals and campaign attribution are not included.','small'),el('p','Human approval remains required. Publishing is disabled.','small'))
 }
 function renderReadiness(){
  const root=$('readiness'),r=state.readiness
@@ -335,9 +248,4 @@ $('note-form').onsubmit=async event=>{event.preventDefault();try{
   await api('evidence',{id:'note-'+crypto.randomUUID(),title:$('note-title').value,body:$('note-body').value,sourceKind:$('note-kind').value,observedAt:new Date().toISOString(),rightsConfirmed:$('note-rights').checked})
   $('note-form').reset();await load();message('Evidence note saved. It is not independently verified.')
 }catch(error){message(error.message)}}
-$('buyer-form').addEventListener('input',()=>sessionStorage.removeItem('growthBuyerRequest'))
-$('buyer-form').onsubmit=async event=>{
- event.preventDefault();const button=event.currentTarget.querySelector('button'),key='growthBuyerRequest',requestId=sessionStorage.getItem(key)||crypto.randomUUID();sessionStorage.setItem(key,requestId);button.disabled=true
- try{await api('buyers/create',{requestId,label:$('buyer-label').value,businessType:$('buyer-type').value,topic:$('buyer-topic').value,question:$('buyer-question').value,sourceKind:$('buyer-source').value,acknowledge:$('buyer-rights').checked});sessionStorage.removeItem(key);$('buyer-form').reset();await load();message('Conversation brief saved for review. No model request, demo build or outreach was made.')}catch(error){message(error.message)}finally{button.disabled=false}
-}
 load().catch(()=>{})

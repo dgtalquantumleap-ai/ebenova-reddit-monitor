@@ -11,6 +11,4 @@ if(desk&&grid){
  const budget=document.getElementById('budget');if(budget)research.append(budget)
  const head=desk.querySelector('.workspace-head');if(head)head.hidden=true
 }
-document.addEventListener('growth-state-loaded',()=>{
- const title=document.querySelector('.review h2');if(title)title.textContent='Your marketing drafts'
-})
+const reviewTitle=document.querySelector('.review h2');if(reviewTitle)reviewTitle.textContent='Your marketing drafts'
