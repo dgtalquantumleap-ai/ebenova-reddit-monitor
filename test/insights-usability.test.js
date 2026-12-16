@@ -32,7 +32,11 @@ test('anonymous sample and all assets are served without opening private state',
  const app=createGrowthApp({password:'synthetic-staging-password-at-least-32',origin:'http://localhost',secureCookies:false})
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>new Promise(r=>server.close(r)))
  const base='http://127.0.0.1:'+server.address().port
- for(const path of ['/growth/sample','/growth-sample.js','/growth-usability.css','/growth-usability.js'])assert.equal((await fetch(base+path)).status,200,path)
+ for(const path of ['/growth/sample','/growth-sample.js','/growth-usability.css','/growth-usability.js','/design-preview','/dashboard-base-preview.css','/dashboard-usability.css','/dashboard-preview.css','/mobile.css'])assert.equal((await fetch(base+path)).status,200,path)
+ const preview=await (await fetch(base+'/design-preview')).text()
+ assert.match(preview,/Read-only staging design preview/);assert.doesNotMatch(preview,/<script|<form|\sonclick=/i)
+ assert.match(preview,/<textarea[^>]+readonly/);assert.match(preview,/<button[^>]+disabled/)
+ assert.match(preview,/<li>Hacker News<\/li>/);assert.doesNotMatch(preview,/<li>(?:Reddit|Twitter\/X|Quora|Upwork|Amazon Reviews)<\/li>/)
  assert.equal((await fetch(base+'/api/growth/state')).status,401)
  assert.equal((await fetch(base+'/api/growth/send',{method:'POST'})).status,403)
 })

@@ -539,7 +539,7 @@ const TOUR_STEPS = [
     icon: '📡',
     label: 'WELCOME',
     title: 'Find your next customer in real time.',
-    text: 'Ebenova Insights scans 13 platforms every 10 minutes for people publicly asking for what you sell. When it finds one, it surfaces the post and generates a ready-to-send reply draft. This tour takes 90 seconds.',
+    text: 'Insights prepares monitoring and draft-review work. Source access and matching content vary. You decide what is useful and approve any real use.',
     tip: { icon: 'ph-clock', text: '10 steps · about 90 seconds' },
   },
   {
@@ -553,11 +553,11 @@ const TOUR_STEPS = [
     icon: '📊',
     label: 'STEP 2 · KEYWORDS',
     title: 'Pick keywords with real volume.',
-    text: 'The AI suggests 12–20 keywords tagged by intent — buying, pain, comparison, or question. Volume bars show how many posts exist right now. Select green and orange keywords. Grey means nobody is talking about it.',
+    text: 'Review proposed keywords for relevance. Preview counts reflect only returned search results; missing or zero counts do not prove a lack of demand.',
     chips: [
-      { color: '#16A34A', label: 'Green = 10+ posts this week' },
-      { color: '#EA580C', label: 'Orange = 1–9 posts' },
-      { color: '#9CA3AF', label: 'Grey = zero volume' },
+      { color: '#16A34A', label: 'Green = more preview hits' },
+      { color: '#EA580C', label: 'Orange = fewer preview hits' },
+      { color: '#9CA3AF', label: 'Grey = no preview hits' },
     ],
   },
   {
@@ -571,7 +571,7 @@ const TOUR_STEPS = [
     icon: '📰',
     label: 'STEP 4 · MONITOR FEED',
     title: 'Your live demand feed.',
-    text: 'The Monitor Feed is your stream of matched posts. Each match shows the post title, a snippet, engagement stats, and an AI-generated reply draft. New matches appear automatically every 10 minutes.',
+    text: 'The Monitor Feed is your stream of matched posts. Each match shows the post title, a snippet, engagement stats, and an AI-generated reply draft. Results depend on the configured sources and monitor schedule.',
     tip: { icon: 'ph-lightning', text: 'Use the 10-Min Sprint button to filter to buying intent, tool requests, and unanswered posts — the highest-value leads only.' },
   },
   {
@@ -620,7 +620,7 @@ const TOUR_STEPS = [
     icon: '🚀',
     label: 'YOU\'RE READY',
     title: 'Time to find your first customer.',
-    text: 'You now know everything you need. Create your first monitor, pick high-volume keywords, choose your platforms, and let Ebenova find the conversations. Your first results appear within minutes.',
+    text: 'You now know everything you need. Create your first monitor, pick high-volume keywords, choose your platforms, and let Ebenova find the conversations. Results depend on source access and matching content.',
     cta: true,
   },
 ];
@@ -710,7 +710,7 @@ const HELP_TABS = [
   { id:'overview', label:'🗺️ Overview' },
   { id:'find',     label:'🔍 Find Customers' },
   { id:'feed',     label:'📰 Monitor Feed' },
-  { id:'drafts',   label:'✏️ Drafts' },
+  { id:'drafts',   label:'✏️ Monitor replies' },
   { id:'actions',  label:'⚡ Taking Action' },
   { id:'settings', label:'⚙️ Settings' },
 ];
@@ -728,7 +728,7 @@ function HelpGuide({ onClose }) {
       .then(d => { if (d?.platforms?.length) setPlatforms(d.platforms) })
       .catch(() => {})
   }, []);
-  const activeCount = platforms.filter(p => !p.disabled).length;
+  const activeCount = platforms.filter(p => p.selectable===true&&!p.disabled).length;
   return (
     <div className="hg-bg" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="hg-modal">
@@ -749,37 +749,20 @@ function HelpGuide({ onClose }) {
           {activeTab==='overview' && <>
             <div className="hg-section">
               <div className="hg-sh"><i className="ph-fill ph-broadcast" style={{color:'#FF6B35'}}></i> What Ebenova Insights does</div>
-              <div className="hg-p">Ebenova scans {activeCount > 0 ? `${activeCount} platforms` : 'multiple platforms'} every 10 minutes for people publicly asking for what you sell. When it finds one, it surfaces the post and generates a ready-to-send reply draft. You review, edit, and post it directly on the platform.</div>
+              <div className="hg-p">Insights uses the sources selected for each monitor. Availability and matching content vary. Drafts require your review; this workspace does not publish them automatically.</div>
             </div>
             <div className="hg-section">
               <div className="hg-sh">Three sections</div>
               <div className="hg-items">
-                <div className="hg-item"><i className="ph-bold ph-magnifying-glass-plus hg-item-icon"></i><div className="hg-item-body"><div className="hg-item-label">Find Customers</div><div className="hg-item-desc">Create a new monitor. Enter a description of what you sell (and optionally your website URL), and the AI generates relevant keywords, subreddits, and platforms. Review and save — your monitor starts scanning within seconds.</div></div></div>
-                <div className="hg-item"><i className="ph-bold ph-newspaper hg-item-icon"></i><div className="hg-item-body"><div className="hg-item-label">Monitor Feed</div><div className="hg-item-desc">Your live stream of matched posts across all monitors. Each card shows the post, engagement signals, intent classification, and an AI reply draft. This is where you decide what to act on.</div></div></div>
-                <div className="hg-item"><i className="ph-bold ph-pencil-line hg-item-icon"></i><div className="hg-item-body"><div className="hg-item-label">Drafts</div><div className="hg-item-desc">All pending AI-generated reply drafts across every monitor in one queue, sorted by intent priority. Use this for a focused reply session.</div></div></div>
+                <div className="hg-item"><i className="ph-bold ph-magnifying-glass-plus hg-item-icon"></i><div className="hg-item-body"><div className="hg-item-label">Find Customers</div><div className="hg-item-desc">Create a new monitor. Enter a description of what you sell (and optionally your website URL), and the AI generates relevant keywords, subreddits, and platforms. Review and save — source availability is checked before setup.</div></div></div>
+                <div className="hg-item"><i className="ph-bold ph-newspaper hg-item-icon"></i><div className="hg-item-body"><div className="hg-item-label">Monitor Feed</div><div className="hg-item-desc">Your saved matched posts across all monitors. Each card shows the post, engagement signals, intent classification, and an AI reply draft. This is where you decide what to act on.</div></div></div>
+                <div className="hg-item"><i className="ph-bold ph-pencil-line hg-item-icon"></i><div className="hg-item-body"><div className="hg-item-label">Monitor replies</div><div className="hg-item-desc">All pending AI-generated reply drafts across every monitor in one queue, sorted by intent priority. Use this for a focused reply session.</div></div></div>
               </div>
             </div>
             <div className="hg-section">
-              <div className="hg-sh">Platforms scanned</div>
+              <div className="hg-sh">Available source types</div>
               <div style={{display:'flex',flexWrap:'wrap',gap:6,marginTop:4}}>
-                {(platforms.length ? platforms : [
-                  // Bare-fallback list rendered only if /v1/platforms hasn't
-                  // resolved or failed. Disabled state matches lib/platforms.js
-                  // PLATFORM_DISABLED so the offline window is visually honest.
-                  {id:'reddit',label:'Reddit',emoji:'🔴'},
-                  {id:'hackernews',label:'HN',emoji:'🟠'},
-                  {id:'twitter',label:'Twitter/X',emoji:'🐦',disabled:'Temporarily unavailable'},
-                  {id:'youtube',label:'YouTube',emoji:'▶️',disabled:'Temporarily unavailable'},
-                  {id:'github',label:'GitHub',emoji:'🐙'},
-                  {id:'upwork',label:'Upwork',emoji:'💼',disabled:'Temporarily unavailable'},
-                  {id:'fiverr',label:'Fiverr',emoji:'🟢'},
-                  {id:'medium',label:'Medium',emoji:'📰'},
-                  {id:'quora',label:'Quora',emoji:'💬',disabled:'Temporarily unavailable'},
-                  {id:'producthunt',label:'PH',emoji:'🚀'},
-                  {id:'jijing',label:'Jiji.ng',emoji:'🇳🇬',disabled:'Temporarily unavailable'},
-                  {id:'amazon',label:'Amazon',emoji:'📦'},
-                  {id:'substack',label:'Substack',emoji:'📧'},
-                ]).map(p => (
+                {platforms.filter(p=>p.selectable===true&&!p.disabled).map(p => (
                   <span key={p.id || p.label} title={p.disabled || undefined} style={{
                     display:'inline-flex',alignItems:'center',gap:4,
                     background:'#F8FAFC',border:'1px solid #E2E8F0',borderRadius:6,
@@ -790,11 +773,7 @@ function HelpGuide({ onClose }) {
                   }}>{p.emoji} {p.label}</span>
                 ))}
               </div>
-              {platforms.some(p => p.disabled) && (
-                <div style={{fontSize:11,color:'#94A3B8',marginTop:8,lineHeight:1.5}}>
-                  Greyed-out platforms are temporarily unavailable upstream. Hover for the specific reason. The remaining {activeCount} platforms run on every cycle.
-                </div>
-              )}
+              {!platforms.some(p=>p.selectable===true&&!p.disabled) && <p>Source choices are not available yet.</p>}
             </div>
           </>}
 
@@ -803,14 +782,14 @@ function HelpGuide({ onClose }) {
               <div className="hg-sh">Creating a monitor — 4 steps</div>
               <div className="hg-items">
                 <div className="hg-item"><span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,fontWeight:700,color:'#FF6B35',flexShrink:0,marginTop:1}}>①</span><div className="hg-item-body"><div className="hg-item-label">Describe what you sell</div><div className="hg-item-desc">Write 2–3 sentences about your product or service. Optionally paste your website URL — the AI reads your actual page copy to generate sharper keywords.</div></div></div>
-                <div className="hg-item"><span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,fontWeight:700,color:'#FF6B35',flexShrink:0,marginTop:1}}>②</span><div className="hg-item-body"><div className="hg-item-label">Review keywords</div><div className="hg-item-desc">AI suggests 12–20 keywords tagged by intent. Volume bars show how many posts each keyword has right now. Select high-volume keywords. Add your own. Deselect irrelevant ones.</div></div></div>
+                <div className="hg-item"><span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,fontWeight:700,color:'#FF6B35',flexShrink:0,marginTop:1}}>②</span><div className="hg-item-body"><div className="hg-item-label">Review keywords</div><div className="hg-item-desc">Review proposed keywords for relevance. Preview counts are partial search results, not a demand forecast. Add your own terms and remove irrelevant suggestions.</div></div></div>
                 <div className="hg-item"><span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,fontWeight:700,color:'#FF6B35',flexShrink:0,marginTop:1}}>③</span><div className="hg-item-body"><div className="hg-item-label">Choose platforms</div><div className="hg-item-desc">Pick which platforms to scan. Defaults are pre-selected based on your product type. Each chip toggles a platform on/off.</div></div></div>
-                <div className="hg-item"><span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,fontWeight:700,color:'#FF6B35',flexShrink:0,marginTop:1}}>④</span><div className="hg-item-body"><div className="hg-item-label">Confirm and launch</div><div className="hg-item-desc">Name your monitor, set an alert email, and optionally add competitor names (e.g. "Acme", "Rival Co") — Ebenova watches for people switching away from them. Then save. First scan starts within seconds.</div></div></div>
+                <div className="hg-item"><span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,fontWeight:700,color:'#FF6B35',flexShrink:0,marginTop:1}}>④</span><div className="hg-item-body"><div className="hg-item-label">Confirm and launch</div><div className="hg-item-desc">Name your monitor, set an alert email, and optionally add competitor names (e.g. "Acme", "Rival Co") — Ebenova watches for people switching away from them. Then save. Results depend on configured source access.</div></div></div>
               </div>
             </div>
             <div className="hg-section">
               <div className="hg-sh">Keyword volume bars</div>
-              <div className="hg-p"><span style={{color:'#16A34A',fontWeight:600}}>Green</span> = 10+ posts this week. <span style={{color:'#EA580C',fontWeight:600}}>Orange</span> = 1–9 posts. <span style={{color:'#9CA3AF',fontWeight:600}}>Grey</span> = zero volume. Avoid selecting all-grey keywords — your monitor will find very few matches.</div>
+              <div className="hg-p">Preview counts describe returned results only. Zero or missing results do not establish demand, coverage or future matches.</div>
             </div>
             <div className="hg-section">
               <div className="hg-sh">Industry presets</div>
@@ -856,7 +835,7 @@ function HelpGuide({ onClose }) {
             <div className="hg-section">
               <div className="hg-sh">The reply workflow</div>
               <div className="hg-items">
-                <div className="hg-item"><span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,fontWeight:700,color:'#FF6B35',flexShrink:0,marginTop:1}}>1</span><div className="hg-item-body"><div className="hg-item-label">Find a match</div><div className="hg-item-desc">Open Monitor Feed or Drafts. Look for high demand score or 🟢 No replies yet first.</div></div></div>
+                <div className="hg-item"><span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,fontWeight:700,color:'#FF6B35',flexShrink:0,marginTop:1}}>1</span><div className="hg-item-body"><div className="hg-item-label">Find a match</div><div className="hg-item-desc">Open Monitor Feed or Monitor replies. Look for high demand score or 🟢 No replies yet first.</div></div></div>
                 <div className="hg-item"><span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,fontWeight:700,color:'#FF6B35',flexShrink:0,marginTop:1}}>2</span><div className="hg-item-body"><div className="hg-item-label">Edit the draft</div><div className="hg-item-desc">The text box is editable. Add your name, personalise the opener, make it sound like you. A personalised reply outperforms a generic one.</div></div></div>
                 <div className="hg-item"><span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,fontWeight:700,color:'#FF6B35',flexShrink:0,marginTop:1}}>3</span><div className="hg-item-body"><div className="hg-item-label">Copy → open post → reply</div><div className="hg-item-desc">Click Copy, then click the post title to open it on the platform. Paste your reply. Mention their specific situation — don't post the draft verbatim.</div></div></div>
                 <div className="hg-item"><span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,fontWeight:700,color:'#FF6B35',flexShrink:0,marginTop:1}}>4</span><div className="hg-item-body"><div className="hg-item-label">Mark posted</div><div className="hg-item-desc">Come back and click Mark Posted. This timestamps your reply so you can track your activity over time.</div></div></div>
@@ -1713,7 +1692,7 @@ function BuildersFeed({ apiKey, monitor }) {
           <div className="empty">
             <div className="empty-icon"><i className="ph ph-users-three"></i></div>
             <div className="empty-title">No builders found yet</div>
-            <div className="empty-desc">We're scanning Reddit, HN, GitHub, Product Hunt, and Substack for posts that look like someone publicly shipping something. First profiles usually appear within a poll cycle (~15 minutes).</div>
+            <div className="empty-desc">No matching profiles yet. Check the configured sources and the latest scan status.</div>
           </div>
         </div>
       )}
@@ -1898,7 +1877,7 @@ function OutcomesPanel({ apiKey, monitorId }) {
         <span style={{fontSize:11,fontWeight:700,letterSpacing:1.5,color:'#9A3412',textTransform:'uppercase'}}>Reply Performance · {data.period || '30d'}</span>
       </div>
       {empty ? (
-        <div style={{fontSize:12.5,color:'#94A3B8',fontStyle:'italic'}}>No replies tracked yet. When you respond to a match and click <strong>Mark posted</strong>, Ebenova tracks your response rate and timing. Teams that respond within 5 minutes convert 100× more leads than those who wait 30 minutes.</div>
+        <div style={{fontSize:12.5,color:'#94A3B8',fontStyle:'italic'}}>No replies tracked yet. When you respond to a match and click <strong>Mark posted</strong>, Ebenova tracks your response rate and timing. Recorded outcomes can help you assess response timing; this view does not predict conversions.</div>
       ) : (
         <>
           <div style={{display:'flex',gap:18,flexWrap:'wrap',fontSize:13.5,color:'#334155'}}>
@@ -2309,7 +2288,7 @@ function MatchesFeed({ apiKey, monitors, onGoToSettings }) {
           <button className="btn btn-primary btn-sm" disabled={!selId} onClick={async () => {
             const r = await apiFetch(`/v1/monitors/${selId}/poll-now`, { method: 'POST' }, apiKey)
             if (r.ok) {
-              alert('Scan queued — your monitor will run within the next 60 seconds.')
+              alert('Scan request queued. Results depend on source availability.')
             } else if (r.data?.error?.code === 'RATE_LIMITED') {
               alert('Already scanned in the last hour — try again later.')
             } else {
@@ -2601,11 +2580,8 @@ function MonitorModeSelector({ value, onChange }) {
         <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:6}}>
           <i className={`ph-bold ${meta.icon}`} style={{color: selected ? '#FF6B35' : '#64748B'}}></i>
           <span style={{fontSize:14,fontWeight:600,color:'#0F172A'}}>{meta.label}</span>
-          {meta.isNew && (
-            <span style={{marginLeft:6,fontSize:9,padding:'2px 6px',borderRadius:4,background:'#FFF7F2',color:'#9A3412',fontWeight:700,letterSpacing:1}}>NEW</span>
-          )}
           {selected && (
-            <span style={{marginLeft:'auto',fontSize:10,letterSpacing:1.5,color:'#FF6B35',fontWeight:700}}>SELECTED</span>
+            <span style={{marginLeft:'auto',fontSize:12,letterSpacing:.2,color:'#17645d',fontWeight:600}}>SELECTED</span>
           )}
         </div>
         <div style={{fontSize:12.5,color:'#475569',lineHeight:1.5}}>{meta.description}</div>
@@ -2666,36 +2642,17 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
       .then(d => { if (d?.presets) setPresets(d.presets) })
       .catch(() => {})
   }, [])
-  // Live platform catalog. Fetched from GET /v1/platforms (single source of
-  // truth = lib/platforms.js). Falls back to a hardcoded list if the fetch
-  // hasn't resolved yet — matches VALID_PLATFORMS so the chip grid renders
-  // identically either way during the brief async window.
-  // Fallback platform list with the same `disabled` reason strings the
-  // backend sends in /v1/platforms (lib/platforms.js#PLATFORM_DISABLED).
-  // Kept in sync manually so the brief async window before the fetch
-  // resolves doesn't render disabled chips as available — if /v1/platforms
-  // returns null, this list still produces the correct UX.
-  const [availablePlatforms, setAvailablePlatforms] = useState([
-    {id:'reddit',      emoji:'🔴', label:'Reddit'},
-    {id:'hackernews',  emoji:'🟠', label:'Hacker News'},
-    {id:'medium',      emoji:'📰', label:'Medium'},
-    {id:'substack',    emoji:'📧', label:'Substack'},
-    {id:'quora',       emoji:'💬', label:'Quora',          disabled:'Temporarily unavailable'},
-    {id:'upwork',      emoji:'💼', label:'Upwork',         disabled:'Upwork Community returns 403 on every request'},
-    {id:'fiverr',      emoji:'🟢', label:'Fiverr'},
-    {id:'github',      emoji:'🐙', label:'GitHub'},
-    {id:'producthunt', emoji:'🚀', label:'Product Hunt'},
-    {id:'twitter',     emoji:'🐦', label:'Twitter/X',      disabled:'Twitter/X scraping blocked (code 34 on every request)'},
-    {id:'jijing',      emoji:'🇳🇬', label:'Jiji.ng',        disabled:'Jiji.ng returns 403 (Cloudflare challenge)'},
-    {id:'youtube',     emoji:'▶️', label:'YouTube',        disabled:'YouTube Data API v3 daily quota exhausted'},
-    {id:'amazon',      emoji:'📦', label:'Amazon Reviews'},
-  ])
+  const [availablePlatforms, setAvailablePlatforms] = useState([])
+  const [sourceStatus, setSourceStatus] = useState('Loading source choices…')
   useEffect(() => {
-    fetch('/v1/platforms')
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.platforms?.length) setAvailablePlatforms(d.platforms) })
-      .catch(() => {})
+    fetch('/v1/platforms').then(r=>r.ok?r.json():Promise.reject()).then(d=>{
+      const choices=(d?.platforms||[]).filter(p=>p.selectable===true&&!p.disabled)
+      setAvailablePlatforms(choices)
+      setSourceStatus(choices.length?'Source choices reflect current configuration; results are not guaranteed.':'No source choices are available. Try again later.')
+      setPlatforms(previous=>{const kept=previous.filter(id=>choices.some(p=>p.id===id));return kept.length?kept:choices.slice(0,1).map(p=>p.id)})
+    }).catch(()=>setSourceStatus('Source choices could not load. Refresh to try again.'))
   }, [])
+  const usablePresets=presets.filter(p=>(p.platforms||[]).some(id=>availablePlatforms.some(source=>source.id===id)))
   const [description, setDescription] = useState('')
   const [websiteUrl, setWebsiteUrl] = useState('')
   const [suggestion, setSuggestion] = useState(null)
@@ -2738,7 +2695,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
   const [showSlack, setShowSlack] = useState(false)
   // Honor a selection the visitor made on the landing page. Falls back to the
   // existing default (Reddit only) if nothing valid is stored.
-  const [platforms, setPlatforms] = useState(() => readLandingPlatformPrefs(KNOWN_PLATFORMS) || ['reddit'])
+  const [platforms, setPlatforms] = useState(() => readLandingPlatformPrefs(KNOWN_PLATFORMS) || [])
   const [shakeId, setShakeId] = useState('')   // brief visual nudge when user tries to deselect last chip
   const [savedMonitorId, setSavedMonitorId] = useState('')
   const [sampleMatches, setSampleMatches] = useState([])
@@ -2764,7 +2721,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
       // but selecting it is misleading. Animate the chip so the click
       // feels like it did something.
       const meta = availablePlatforms.find(p => p.id === id)
-      if (meta?.disabled) {
+      if (!meta || meta.disabled) {
         setShakeId(id)
         setTimeout(() => setShakeId(''), 400)
         return prev
@@ -2831,13 +2788,14 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
       return c !== undefined && c.count === 0;
     });
     if (allDead && !window.confirm(
-      `None of your ${picked.size} selected keyword${picked.size === 1 ? '' : 's'} found any recent posts across Reddit and other platforms.\n\nYour monitor may find very few matches.\n\nTip: keywords with orange or green volume bars are actively being discussed right now — try selecting those instead.\n\nContinue anyway?`
+      `None of your ${picked.size} selected keyword${picked.size === 1 ? '' : 's'} found any recent posts in the last preview.\n\nYour monitor may find very few matches.\n\nTip: preview results are partial and may be unavailable. Review relevance and source access before continuing.\n\nContinue anyway?`
     )) return;
     setErr('');
     setStep(4);
   };
 
   const confirmMonitor = async () => {
+    if(!platforms.length||platforms.some(id=>!availablePlatforms.some(p=>p.id===id))){setErr('Choose an available source before saving.');return;}
     setLoading(true); setErr('');
     const allKws = [...picked];
     const body = {
@@ -2894,7 +2852,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
   const startBuilderTracker = () => {
     setMode('builder_tracker')
     setMonitorName(monitorName.trim() || 'Builder Tracker')
-    setPlatforms(BUILDER_DEFAULT_PLATFORMS)
+    setPlatforms(BUILDER_DEFAULT_PLATFORMS.filter(id=>availablePlatforms.some(p=>p.id===id)))
     setErr('')
     setStep(4)
   }
@@ -2905,68 +2863,18 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
       <>
         <div className="page-header">
           <div>
-            <h1 className="page-title">Find <em style={{fontStyle:'italic',color:'#FF6B35',fontWeight:400}}>customers</em></h1>
+            <h1 className="page-title">Find customers</h1>
             <p className="page-subtitle">Describe your business to prepare monitoring keywords. Source access and results vary; no customers or response times are guaranteed.</p>
           </div>
           <span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:10,color:'#9A3412',background:'#FFF7F2',border:'1px solid #FED7AA',padding:'5px 10px',borderRadius:999,letterSpacing:1.5,display:'inline-flex',alignItems:'center',gap:6}}>
-            <span style={{width:5,height:5,borderRadius:'50%',background:'#FF6B35'}}></span> STEP 1 OF 3 · INPUT
+            <span style={{width:5,height:5,borderRadius:'50%',background:'#FF6B35'}}></span> Setup details
           </span>
         </div>
-        <div className="page-body" style={{maxWidth:780}}>
+        <div className="page-body monitor-setup" style={{maxWidth:840}}>
           {/* PR #32 — mode selector extracted to its own component so the
               metadata (label, icon, badge emoji) lives in one place and is
               shared with monitor-list badges + the confirm-card hero badge. */}
           <MonitorModeSelector value={mode} onChange={setMode} />
-
-          {/* FIX 12 — Vertical preset picker. Renders in keyword mode. Click a
-              preset to populate keywords + platforms and jump straight to
-              step 4 (the user can edit on the next screen). */}
-          {mode === 'keyword' && presets.length > 0 && (
-            <div style={{marginBottom:28}}>
-              <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:10,color:'#94A3B8',letterSpacing:2,marginBottom:10}}>
-                // OPTIONAL · START FROM A TEMPLATE
-              </div>
-              <div style={{fontSize:13,color:'#475569',marginBottom:10}}>
-                Pick a vertical to pre-fill keywords + platforms. You can edit everything on the next screen.
-              </div>
-              <div className="preset-grid" style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:8}}>
-                {presets.map(p => {
-                  const selected = appliedPresetId === p.id
-                  return (
-                    <button key={p.id} type="button"
-                      onClick={() => {
-                        // Populate state from the preset and short-circuit to step 4.
-                        const kws = (p.keywords || []).map(k => k.term)
-                        const types = new Map((p.keywords || []).map(k => [k.term, k.type || 'keyword']))
-                        setPicked(new Set(kws))
-                        setKeywordTypes(types)
-                        setPlatforms(p.platforms || ['reddit'])
-                        setMonitorName(p.label || 'My Monitor')
-                        setSuggestion({ productContext: p.description || '', keywords: kws.map(k => ({ keyword: k })), suggestedName: p.label })
-                        setDescription(p.description || '')
-                        setAppliedPresetId(p.id)
-                        setErr('')
-                        setStep(4)
-                      }}
-                      style={{
-                        textAlign:'left',padding:'12px 14px',borderRadius:8,cursor:'pointer',fontFamily:'inherit',
-                        border:     selected ? '1.5px solid #FF6B35'  : '1px solid #E2E8F0',
-                        background: selected ? 'rgba(255,107,53,.06)' : '#fff',
-                      }}>
-                      <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:4}}>
-                        <span style={{fontSize:18}}>{p.emoji}</span>
-                        <span style={{fontSize:13,fontWeight:600,color:'#0F172A'}}>{p.label}</span>
-                      </div>
-                      <div style={{fontSize:11.5,color:'#475569',lineHeight:1.5}}>{p.description}</div>
-                      <div style={{fontSize:10,color:'#94A3B8',marginTop:6,fontFamily:"'JetBrains Mono',monospace",letterSpacing:.5}}>
-                        {(p.keywords || []).length} keywords · {(p.platforms || []).length} platforms
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
 
           {mode === 'builder_tracker' ? (
             <>
@@ -2975,7 +2883,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
                 Find people <em style={{fontStyle:'italic',color:'#FF6B35',fontWeight:400}}>building</em> in public.
               </h2>
               <p style={{color:'#475569',fontSize:15,lineHeight:1.65,maxWidth:620,marginBottom:24}}>
-                We track Reddit, HN, GitHub, Product Hunt, and Substack for posts that look like someone shipping something. Profiles include topics, post count, and consistency — exportable as CSV.
+                Choose from currently configured sources at confirmation. Matching profiles may include topics and public posts; coverage is not guaranteed.
               </p>
               <div className="field" style={{maxWidth:480,marginBottom:18}}>
                 <label className="label">Monitor name</label>
@@ -2988,14 +2896,11 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
                 </button>
               </div>
               <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,color:'#94A3B8',letterSpacing:1,marginTop:24,display:'flex',gap:18,flexWrap:'wrap'}}>
-                <span><b style={{color:'#16A34A'}}>●</b> NO KEYWORDS NEEDED</span><span>6 PLATFORMS</span><span>CSV EXPORT</span>
+                <span><b style={{color:'#16A34A'}}>●</b> NO KEYWORDS NEEDED</span><span>CONFIGURED SOURCES</span><span>CSV EXPORT</span>
               </div>
             </>
           ) : (
           <>
-          <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:10,color:'#FF6B35',letterSpacing:3,marginBottom:18}}>
-            // PROMPT · WHAT TO TRACK
-          </div>
           <h2 style={{fontFamily:"'Crimson Pro',Georgia,serif",fontSize:36,fontWeight:700,letterSpacing:-1,lineHeight:1.05,marginBottom:14}}>
             What would you like to monitor?
           </h2>
@@ -3025,6 +2930,54 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
           </div>
           </>
           )}
+          {/* FIX 12 — Vertical preset picker. Renders in keyword mode. Click a
+              preset to populate keywords + platforms and jump straight to
+              step 4 (the user can edit on the next screen). */}
+          {mode === 'keyword' && usablePresets.length > 0 && (
+            <details className="template-picker">
+              <summary>Choose a starting template <span className="template-count">{usablePresets.length} available</span></summary>
+              <div className="template-helper">
+                Optional: choose a business type to pre-fill keywords and sources. You can review everything before saving.
+              </div>
+              <div className="preset-grid" style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:8}}>
+                {usablePresets.map(p => {
+                  const selected = appliedPresetId === p.id
+                  return (
+                    <button className="preset-card" key={p.id} type="button"
+                      onClick={() => {
+                        // Populate state from the preset and short-circuit to step 4.
+                        const kws = (p.keywords || []).map(k => k.term)
+                        const types = new Map((p.keywords || []).map(k => [k.term, k.type || 'keyword']))
+                        setPicked(new Set(kws))
+                        setKeywordTypes(types)
+                        setPlatforms((p.platforms||[]).filter(id=>availablePlatforms.some(source=>source.id===id)))
+                        setMonitorName(p.label || 'My Monitor')
+                        setSuggestion({ productContext: p.description || '', keywords: kws.map(k => ({ keyword: k })), suggestedName: p.label })
+                        setDescription(p.description || '')
+                        setAppliedPresetId(p.id)
+                        setErr('')
+                        setStep(4)
+                      }}
+                      style={{
+                        textAlign:'left',padding:'12px 14px',borderRadius:8,cursor:'pointer',fontFamily:'inherit',
+                        border:     selected ? '1.5px solid #FF6B35'  : '1px solid #E2E8F0',
+                        background: selected ? '#e9eee5' : '#fff',
+                      }}>
+                      <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:4}}>
+                        <span style={{fontSize:18}}>{p.emoji}</span>
+                        <span style={{fontSize:13,fontWeight:600,color:'#0F172A'}}>{p.label}</span>
+                      </div>
+                      <div className="preset-description" style={{fontSize:13,color:'#475569',lineHeight:1.5}}>{p.description}</div>
+                      <div className="preset-meta" style={{fontSize:13,color:'#94A3B8',marginTop:6,fontFamily:"'JetBrains Mono',monospace",letterSpacing:.5}}>
+                        {(p.keywords || []).length} keywords · {(p.platforms || []).length} platforms
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </details>
+          )}
+
         </div>
       </>
     );
@@ -3036,7 +2989,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
       <>
         <div className="page-header">
           <div>
-            <h1 className="page-title">Find <em style={{fontStyle:'italic',color:'#FF6B35',fontWeight:400}}>customers</em></h1>
+            <h1 className="page-title">Find customers</h1>
             <p className="page-subtitle">Generating signal — keywords stream in.</p>
           </div>
           <span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:10,color:'#9A3412',background:'#FFF7F2',border:'1px solid #FED7AA',padding:'5px 10px',borderRadius:999,letterSpacing:1.5,display:'inline-flex',alignItems:'center',gap:6}}>
@@ -3078,8 +3031,8 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
       <>
         <div className="page-header">
           <div>
-            <h1 className="page-title">Self review · <em style={{fontStyle:'italic',color:'#FF6B35',fontWeight:400}}>verify before you commit</em></h1>
-            <p className="page-subtitle">Suggested keywords on the left. Live match counts on the right. Toggle, edit, then save.</p>
+            <h1 className="page-title">Self review · verify before you commit</h1>
+            <p className="page-subtitle">Suggested keywords on the left. Preview information on the right. Toggle, edit, then save.</p>
           </div>
           <span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:10,color:'#9A3412',background:'#FFF7F2',border:'1px solid #FED7AA',padding:'5px 10px',borderRadius:999,letterSpacing:1.5,display:'inline-flex',alignItems:'center',gap:6}}>
             <span style={{width:5,height:5,borderRadius:'50%',background:'#FF6B35'}}></span> STEP 3 OF 3 · REVIEW
@@ -3184,7 +3137,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
                             )}
                             <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:2,flexShrink:0}}>
                               <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,color:volColor,fontWeight:600}}>
-                                {c ? `${vol} /wk` : '…'}
+                                {c ? `${vol} preview hits` : 'Not checked'}
                               </div>
                               {isDead && on && (
                                 <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:9,color:'#DC2626',letterSpacing:.5}}>NO SIGNAL</div>
@@ -3215,11 +3168,11 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
               <div style={{position:'sticky',top:20,alignSelf:'start'}}>
                 <div style={{background:'#0a0907',color:'#F5EFE0',borderRadius:10,border:'1px solid #1E293B',overflow:'hidden',boxShadow:'0 20px 40px rgba(0,0,0,0.3)'}}>
                   <div style={{background:'linear-gradient(to bottom,#1f1a13,#14110d)',borderBottom:'1px solid #2a2419',padding:'11px 16px',fontFamily:"'JetBrains Mono',monospace",fontSize:10,color:'#6f6757',letterSpacing:2,display:'flex',alignItems:'center',gap:10}}>
-                    <span style={{width:6,height:6,borderRadius:'50%',background:'#34d058',boxShadow:'0 0 6px #34d058'}}></span> LIVE TALLY
+                    <span style={{width:6,height:6,borderRadius:'50%',background:'#34d058',boxShadow:'0 0 6px #34d058'}}></span> Keyword selection
                   </div>
                   <div style={{padding:'22px 22px 18px'}}>
                     <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:48,fontWeight:700,color:'#FF6B35',letterSpacing:-2,lineHeight:1,marginBottom:6}}>
-                      {totalMatches()}<small style={{fontSize:14,color:'#6f6757',fontWeight:500,letterSpacing:1,marginLeft:6}}>matches/wk</small>
+                      {picked.size}<small style={{fontSize:14,color:'#a9b6c7',fontWeight:500,marginLeft:6}}>keywords</small>
                     </div>
                     <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,color:'#b9b09f',letterSpacing:1,marginBottom: deadSelected > 0 ? 10 : 0}}>{picked.size} KEYWORDS SELECTED</div>
                     {deadSelected > 0 && (
@@ -3253,7 +3206,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
       <>
         <div className="page-header">
           <div>
-            <h1 className="page-title">Confirm <em style={{fontStyle:'italic',color:'#FF6B35',fontWeight:400}}>your monitor</em></h1>
+            <h1 className="page-title">Confirm your monitor</h1>
             <p className="page-subtitle">Last chance to edit before we start scanning.</p>
           </div>
         </div>
@@ -3345,7 +3298,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
             </div>
             )}
             <div className="field" style={{marginBottom:14}}>
-              <label className="label">Where to scan <span style={{fontSize:11,fontWeight:400,color:'#94A3B8'}}>· {platforms.length} of {availablePlatforms.filter(p => !p.disabled || platforms.includes(p.id)).length} platforms · click chips to toggle</span></label>
+              <label className="label">Where to scan <span style={{fontSize:11,fontWeight:400,color:'#94A3B8'}}>· {platforms.length} of {availablePlatforms.length} platforms · click chips to toggle</span></label>
               <div style={{display:'flex',flexWrap:'wrap',gap:6,marginTop:6}}>
                 {availablePlatforms.map(p => {
                   const selected = platforms.includes(p.id)
@@ -3369,7 +3322,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
                         opacity:    dimmed ? 0.5 : 1,
                         border:     selected ? '1px solid #FF6B35'         : '1px solid #E2E8F0',
                         background: selected ? 'rgba(255,107,53,.10)'      : '#fff',
-                        color:      selected ? '#FF6B35'                   : '#94A3B8',
+                        color:      selected ? '#FF6B35'                   : '#475569',
                         display:'inline-flex',alignItems:'center',gap:6,
                       }}>
                       <span style={{fontSize:13}}>{p.emoji}</span>
@@ -3379,12 +3332,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
                   )
                 })}
               </div>
-              {availablePlatforms.some(p => p.disabled) && (
-                <div style={{fontSize:11,color:'#94A3B8',marginTop:8,lineHeight:1.5}}>
-                  <span style={{display:'inline-block',width:6,height:6,borderRadius:'50%',background:'#F59E0B',marginRight:6,verticalAlign:'middle'}}></span>
-                  Greyed-out platforms are temporarily unavailable upstream — hover for details. Selecting them is disabled.
-                </div>
-              )}
+              <p className="hint" role="status">{sourceStatus}</p>
             </div>
             {/* UTM + outbound webhook are draft-time concerns. Builder Tracker
                 doesn't generate drafts, so these advanced options are hidden.
@@ -3518,10 +3466,6 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
                   <span style={{fontSize:12,color:'#94A3B8',fontFamily:"'JetBrains Mono',monospace",letterSpacing:1}}>KEYWORDS</span>
                   <span style={{fontSize:13.5,fontWeight:500,color:'#0F172A'}}>{picked.size} selected</span>
                 </div>
-                <div style={{padding:'12px 0',borderBottom:'1px solid #F1F5F9',display:'flex',justifyContent:'space-between'}}>
-                  <span style={{fontSize:12,color:'#94A3B8',fontFamily:"'JetBrains Mono',monospace",letterSpacing:1}}>EXPECTED VOLUME</span>
-                  <span style={{fontSize:13.5,fontWeight:500,color:'#16A34A'}}>~{totalMatches()} matches/week</span>
-                </div>
               </>
             )}
             {mode === 'builder_tracker' && (
@@ -3533,7 +3477,7 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
             {err && <div className="alert alert-error" style={{marginTop:14}}><i className="ph ph-warning-circle"></i>{err}</div>}
             <div style={{display:'flex',gap:12,marginTop:18}}>
               <button className="btn btn-ghost" onClick={()=>setStep(mode === 'builder_tracker' ? 1 : 3)}>← Back</button>
-              <button className="btn btn-primary" onClick={confirmMonitor} disabled={loading} style={{flex:1}}>
+              <button className="btn btn-primary" onClick={confirmMonitor} disabled={loading||!platforms.length} style={{flex:1}}>
                 {loading?'Creating…':<><i className="ph-bold ph-broadcast"></i> Confirm and start monitoring</>}
               </button>
             </div>
@@ -3548,14 +3492,14 @@ function FindCustomers({ apiKey, onMonitorCreated }) {
     <>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Monitor <em style={{fontStyle:'italic',color:'#16A34A',fontWeight:400}}>active</em></h1>
-          <p className="page-subtitle">First matches loaded. Taking you to the feed in 4 seconds.</p>
+          <h1 className="page-title">Monitor active</h1>
+          <p className="page-subtitle">Setup saved. Opening your monitor feed.</p>
         </div>
       </div>
-      <div className="page-body" style={{maxWidth:780}}>
+      <div className="page-body monitor-setup" style={{maxWidth:840}}>
         <div className="alert alert-success" style={{marginBottom:18,padding:'14px 18px'}}>
           <i className="ph-bold ph-check-circle" style={{fontSize:20}}></i>
-          <span style={{fontWeight:600}}>Monitor active. {sampleMatches.length} match{sampleMatches.length===1?'':'es'} already loaded.</span>
+          <span style={{fontWeight:600}}>Monitor saved. {sampleMatches.length} match{sampleMatches.length===1?'':'es'} already loaded.</span>
         </div>
         {sampleMatches.length > 0 && (
           <>
@@ -3943,7 +3887,7 @@ function EditMonitorModal({ apiKey, monitor, onClose, onSaved }) {
       // Refuse to add a disabled platform — see togglePlatform in the
       // create flow for the rationale.
       const meta = availablePlatforms.find(p => p.id === id)
-      if (meta?.disabled) return prev
+      if (!meta || meta.selectable!==true || meta.disabled) return prev
       return [...prev, id]
     })
   }
@@ -4136,9 +4080,9 @@ function EditMonitorModal({ apiKey, monitor, onClose, onSaved }) {
         )}
 
         <div className="field" style={{marginBottom:14}}>
-          <label className="label">Where to scan <span style={{fontSize:11,fontWeight:400,color:'#94A3B8'}}>· {platforms.length} of {(availablePlatforms.length ? availablePlatforms : platforms).filter(p => !p?.disabled || platforms.includes(p.id || p)).length || platforms.length} platforms</span></label>
+          <label className="label">Where to scan <span style={{fontSize:11,fontWeight:400,color:'#94A3B8'}}>· {platforms.filter(id=>availablePlatforms.some(p=>p.id===id&&p.selectable===true&&!p.disabled)).length} selected configured sources</span></label>
           <div style={{display:'flex',flexWrap:'wrap',gap:6,marginTop:6}}>
-            {(availablePlatforms.length ? availablePlatforms : platforms.map(id => ({id, label: id, emoji: '•'}))).map(p => {
+            {availablePlatforms.filter(p=>p.selectable===true&&!p.disabled).map(p => {
               const selected = platforms.includes(p.id)
               // Same dimmed-but-deselectable rule as the create flow — see
               // togglePlatform comments above.
@@ -4153,7 +4097,7 @@ function EditMonitorModal({ apiKey, monitor, onClose, onSaved }) {
                     opacity:    dimmed ? 0.5 : 1,
                     border:     selected ? '1px solid #FF6B35'    : '1px solid #E2E8F0',
                     background: selected ? 'rgba(255,107,53,.10)' : '#fff',
-                    color:      selected ? '#FF6B35'              : '#94A3B8',
+                    color:      selected ? '#FF6B35'              : '#475569',
                     display:'inline-flex',alignItems:'center',gap:6,
                   }}>
                   <span style={{fontSize:13}}>{p.emoji}</span>
@@ -4163,12 +4107,7 @@ function EditMonitorModal({ apiKey, monitor, onClose, onSaved }) {
               )
             })}
           </div>
-          {availablePlatforms.some(p => p.disabled) && (
-            <div style={{fontSize:11,color:'#94A3B8',marginTop:8,lineHeight:1.5}}>
-              <span style={{display:'inline-block',width:6,height:6,borderRadius:'50%',background:'#F59E0B',marginRight:6,verticalAlign:'middle'}}></span>
-              Greyed-out platforms are temporarily unavailable. Already-selected ones still appear (worker skips them) so you can deselect to clean up.
-            </div>
-          )}
+          {availablePlatforms.some(p=>p.selectable!==true&&platforms.includes(p.id)) && <p className="hint">Some saved source settings are no longer offered for new setup. They remain stored unchanged.</p>}
         </div>
 
         {!isBuilder && (
@@ -4608,7 +4547,7 @@ function OnboardingWizard({ apiKey, onComplete }) {
                 <div className="ob-radar" style={{width:32,height:32,flexShrink:0}}>
                   <i className="ph-fill ph-broadcast" style={{fontSize:15,color:'#fff'}}></i>
                 </div>
-                <div style={{fontSize:12,color:'#8B7355'}}>First scan running in the background — results in ~15 min.</div>
+                <div style={{fontSize:12,color:'#8B7355'}}>Setup saved. Check scan status in the Monitor Feed.</div>
               </div>
               <p style={{fontSize:13,color:'#c8b89a',marginBottom:8,lineHeight:1.65}}>The <strong style={{color:'#f5efe0'}}>Revenue Ticker</strong> estimates what unactioned high-intent leads cost you. When demand score 7+ posts go unreplied, it shows the opportunity at risk.</p>
               <p style={{fontSize:13,color:'#8B7355',marginBottom:16,lineHeight:1.65}}>Set your average deal value in monitor settings to make it accurate. Reply to a match and mark it posted — the ticker resets.</p>
@@ -4704,7 +4643,7 @@ function App() {
   if (!apiKey || showAuth) return <AuthModal onSave={handleSave} />;
 
   return (
-    <div className="layout"><a className="skip" href="#workspace-main">Skip to content</a>
+    <div className="layout dashboard-workspace"><a className="skip" href="#workspace-main">Skip to content</a>
       {showOnboarding && (
         <OnboardingWizard
           apiKey={apiKey}

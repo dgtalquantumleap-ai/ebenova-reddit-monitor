@@ -1,5 +1,17 @@
 # Ebenova Insights — Complete Roadmap & Strategic Context
 
+## Current status — December 16, 2026
+
+The April roadmap below is a historical planning snapshot. Its platform availability, prices, test counts, pending PRs and scan-timing claims must not be treated as current product facts.
+
+- Human approval remains required, live publishing is disabled and recurring outreach is paused. Existing client records and audit/suppression history are retained.
+- Production UI release #117 is separate from the current staging visual/source-cleanup work. See `docs/INSIGHTS-VISUAL-POLISH-STAGING.md` for the staging scope and promotion boundary.
+- Staging new setup uses `lib/setup-source-catalog.js`, derived from the canonical runtime registry. Unavailable sites are hidden. Reddit awaits approved data access; generic setup does not offer RSS/Telegram without feed/channel configuration. A configured source choice is not proof of a successful live scan.
+- Growth Desk uses reviewed source evidence and draft proposals. Static source counts, forecasts and old outage messages in this historical document are not current measurements.
+- Test totals and deployment evidence belong in the dated release handovers. Do not reuse the April baseline below as a release check.
+
+## Historical April 2026 roadmap
+
 > **This file is the single source of truth for Claude Code.**
 > Read this at the start of every session before touching any file.
 
