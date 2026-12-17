@@ -1,0 +1,12 @@
+(()=>{
+ const root=document.createElement('section');root.hidden=true;root.className='campaign-brief';root.setAttribute('aria-label','Observed staging signup events');document.getElementById('signup-funnel').before(root)
+ const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};let csrf='',epoch=0,stopToken=''
+ if(location.hash.startsWith('#stop-funnel-alerts=')){const candidate=location.hash.slice(20);if(/^[a-f0-9]{64}$/.test(candidate))stopToken=candidate;history.replaceState(null,'',location.pathname)}
+ async function request(path,body){const r=await fetch('/api/growth/funnel-observed/'+path,{method:body?'POST':'GET',headers:{'content-type':'application/json','x-csrf-token':csrf},...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(data.error||'Observed staging events unavailable');return data}
+ async function refresh(){const version=++epoch;try{const data=await request('state');if(version!==epoch)return;root.replaceChildren(node('h2','Observed staging signup events'),node('p','These come from staging website and account handlers, not the scenario buttons below. They are not production visitors or paying customers.'))
+  for(const market of ['CA','US','unknown']){const m=data.staging[market];root.append(node('h3',market==='unknown'?'Market not established':market),node('p',`${m.visits} visits → ${m.signupClicks} signup clicks → ${m.signupStarts} signup starts → ${m.accounts} committed accounts · ${m.validationErrors} validation failures`))}
+  root.append(node('p',`Email delivery: ${data.emailDelivery}. Alerts ${data.alertsPaused?'paused':'not paused'}. Provider acceptance is not inbox delivery.`));for(const a of data.alerts.slice(-8))root.append(node('p',`${a.market} signup alert: ${a.status}`))
+  if(stopToken&&!data.alertsPaused){const button=node('button','Stop internal staging alert emails');button.type='button';button.onclick=async()=>{button.disabled=true;try{await request('pause',{token:stopToken});stopToken='';await refresh()}catch(e){root.append(node('p',e.message));button.disabled=false}};root.append(button)}root.hidden=false
+ }catch(e){if(version===epoch){root.replaceChildren(node('p',e.message));root.hidden=false}}}
+ document.addEventListener('growth-state-loaded',event=>{csrf=event.detail.csrf;refresh()});document.getElementById('logout').addEventListener('click',()=>{epoch++;root.hidden=true;root.replaceChildren();csrf='';stopToken=''})
+})()
