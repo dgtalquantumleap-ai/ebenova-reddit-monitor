@@ -9,7 +9,7 @@ import {createProductionGrowthGateway} from '../lib/growth/production.js'
 const actor={workspace:'ebenova-frontdesk',principal:'internal-operator'}
 const at=Date.parse('2026-12-17T10:00:00Z')
 const keys={website:'a'.repeat(64),canada:'b'.repeat(64),us:'c'.repeat(64)}
-const config={GROWTH_FUNNEL_PRODUCTION_INGEST_ENABLED:'true',GROWTH_FUNNEL_PRODUCTION_WEBSITE_SECRET:keys.website,GROWTH_FUNNEL_PRODUCTION_CANADA_SECRET:keys.canada,GROWTH_FUNNEL_PRODUCTION_US_SECRET:keys.us}
+const config={GROWTH_FUNNEL_PRODUCTION_SCOPE:'all',GROWTH_FUNNEL_PRODUCTION_INGEST_ENABLED:'true',GROWTH_FUNNEL_PRODUCTION_WEBSITE_SECRET:keys.website,GROWTH_FUNNEL_PRODUCTION_CANADA_SECRET:keys.canada,GROWTH_FUNNEL_PRODUCTION_US_SECRET:keys.us}
 const event=(type='visit',overrides={})=>({schema:1,environment:'production',eventId:randomUUID(),journeyId:randomUUID(),market:'CA',businessCountry:type==='signup_created'?'US':null,type,occurredAt:new Date(at).toISOString(),reference:randomUUID().replaceAll('-','').repeat(2),...overrides})
 async function library(){const mod=await import('../lib/growth/funnel-production.js').catch(()=>null);assert.ok(mod?.createProductionFunnel,'Production funnel adapter must exist');return mod}
 async function fixture(t,extra={}){const mod=await library(),directory=await mkdtemp(join(tmpdir(),'funnel-production-'));await mod.provisionFunnelStorage(directory);const f=await mod.createProductionFunnel({directory,env:config,now:()=>at,...extra});t.after(()=>f.close());return {mod,directory,f}}

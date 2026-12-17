@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createProductionGrowthGateway} from '../lib/growth/production.js'
 import {signFrontDeskResult} from '../lib/growth/frontdesk-results.js'
-import {createHash} from 'node:crypto'
+import {createHash,randomBytes} from 'node:crypto'
 import {generateKeyPairSync} from 'node:crypto'
 import {openGrowthBackup,signGrowthBackupRequest} from '../lib/growth/backup.js'
 const owner='owner@example.test'
@@ -59,6 +59,17 @@ test('disabled or unavailable growth cannot break existing routes or grant acces
   const s=await fixture(t,{env});assert.equal((await s.request('/legacy')).status,200);assert.equal(s.gateway.available,false);assert.equal(s.gateway.isOwner(owner),false)
   assert.ok([404,503].includes((await s.request('/growth')).status))
  }
+})
+test('maintenance backup covers the internal ledger with tracking off and fails closed if it is missing',async t=>{
+ const {provisionFunnelStorage}=await import('../lib/growth/funnel-production-store.js');
+ const root=await mkdtemp(join(tmpdir(),'growth-maintenance-')),dataPath=join(root,'state.json'),directory=join(root,'funnel-production-internal');
+ const pair=generateKeyPairSync('rsa',{modulusLength:3072}),secret='b'.repeat(64),env={...config,GROWTH_BACKUP_ENABLED:'true',GROWTH_BACKUP_SECRET:secret,GROWTH_BACKUP_PUBLIC_KEY:pair.publicKey.export({format:'pem',type:'spki'}).toString(),GROWTH_FUNNEL_PRODUCTION_SCOPE:'internal',GROWTH_FUNNEL_PRODUCTION_BACKUP_ENABLED:'true',GROWTH_FUNNEL_PRODUCTION_INGEST_ENABLED:'false',GROWTH_FUNNEL_PRODUCTION_EMAIL_ENABLED:'false'};
+ const s=await fixture(t,{env,dataPath});t.after(()=>s.gateway.close());
+ const read=()=>s.request('/internal/growth-backup',{headers:signGrowthBackupRequest({secret,at:new Date().toISOString(),nonce:randomBytes(16).toString('hex')})});
+ assert.equal((await read()).status,503);await provisionFunnelStorage(directory);
+ const response=await read();assert.equal(response.status,200);const state=openGrowthBackup(Buffer.from(await response.arrayBuffer()),{privateKey:pair.privateKey,scope:'production'});
+ assert.equal(state.funnelProduction.version,1);assert.deepEqual(state.funnelProduction.events,[]);
+ assert.equal((await s.request('/integrations/funnel/v1',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,404);
 })
 test('existing owner key creates a guarded session; other owners cannot access imported draft packs',async t=>{
  const s=await fixture(t),headers={origin:'https://ebenova.org','content-type':'application/json'}
