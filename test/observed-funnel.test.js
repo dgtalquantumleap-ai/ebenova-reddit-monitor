@@ -7,6 +7,7 @@ import {randomUUID} from 'node:crypto'
 import {createGrowthStore} from '../lib/growth/store.js'
 import {createObservedFunnel,observedReceiver,signObserved} from '../lib/growth/observed-funnel.js'
 import express from 'express'
+import {createGrowthApp} from '../lib/growth/server.js'
 const actor={workspace:'ebenova-frontdesk',principal:'internal-operator'},at='2026-12-17T03:00:00.000Z',now=()=>at,key='a'.repeat(64)
 const event=(type='visit',journeyId=randomUUID())=>({schema:1,eventId:randomUUID(),journeyId,market:'CA',type,occurredAt:at,reference:'b'.repeat(64)})
 async function setup(send){const path=join(await mkdtemp(join(tmpdir(),'observed-funnel-')),'state.json'),store=await createGrowthStore(path);return {store,path,funnel:await createObservedFunnel({store,now,send})}}
@@ -39,3 +40,11 @@ test('unknown source header cannot resolve object prototypes or escape authentic
  const {funnel}=await setup(),app=express();app.use(observedReceiver({funnel,keys:{website:key,signup:'c'.repeat(64)},now}));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>server.close());
  const r=await fetch(`http://127.0.0.1:${server.address().port}/integrations/funnel/observed`,{method:'POST',signal:AbortSignal.timeout(700),headers:{'content-type':'application/json','x-funnel-source':'constructor','x-funnel-time':String(Date.parse(at)/1000),'x-funnel-signature':'a'.repeat(64)},body:JSON.stringify(event())});assert.equal(r.status,401)
 })
+
+test('assembled Growth app verifies raw events before the business sign-in JSON parser',async t=>{
+ const {funnel}=await setup(),businessApp=express();businessApp.use(express.json());
+ const app=createGrowthApp({business:{app:businessApp},observedHandler:observedReceiver({funnel,keys:{website:key,signup:'c'.repeat(64)},now}),password:'fictional-staging-password-for-test-only',origin:'http://localhost',secureCookies:false});
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>server.close());const e=event(),body=JSON.stringify(e),timestamp=String(Date.parse(at)/1000);
+ const r=await fetch(`http://127.0.0.1:${server.address().port}/integrations/funnel/observed`,{method:'POST',headers:{'content-type':'application/json','x-funnel-source':'website','x-funnel-time':timestamp,'x-funnel-signature':signObserved({body,timestamp,source:'website',secret:key})},body});assert.equal(r.status,200);assert.equal((await funnel.list(actor)).staging.CA.visits,1);
+})
+
