@@ -4,6 +4,23 @@ import {generateKeyPairSync,createHash,randomUUID} from 'node:crypto'
 import {sealGrowthBackup} from '../lib/growth/backup.js'
 import worker,{runGrowthBackup,growthBackupHealth,expireFunnelArchives} from '../workers/growth-backups.js'
 const pair=generateKeyPairSync('rsa',{modulusLength:3072}),publicKey=pair.publicKey.export({type:'spki',format:'pem'}).toString(),keyId=createHash('sha256').update(publicKey).digest('hex'),at=new Date('2026-12-03T09:03:00Z')
+
+test('public backup rejects a wrong source identity before storing any archive',async()=>{
+ const s=fixture();Object.assign(s.env,{FUNNEL_BACKUP_MODE_ENABLED:'true',FUNNEL_BACKUP_NAMESPACE:'public-v1',FUNNEL_BACKUP_LEDGER_ID:randomUUID()})
+ const r=await runGrowthBackup(s.env,{fetcher:async()=>new Response(sealGrowthBackup({schema:1,workspace:'ebenova-frontdesk',packs:{}},{publicKey,scope:'staging',at:at.toISOString()}),{headers:{'x-growth-backup-contains-funnel':'true','x-growth-backup-ledger-id':randomUUID()}}),now:()=>at})
+ assert.equal(r.code,'BACKUP_FAILED');assert.equal([...s.objects.keys()].filter(k=>k.endsWith('.growthb')).length,0)
+})
+test('same-day public cutover needs its own archive, receipt and matching ledger identity',async()=>{
+ const s=fixture(),internal=randomUUID(),publicId=randomUUID();s.env.FUNNEL_BACKUP_MODE_ENABLED='true';let active=internal,calls=0
+ const fetcher=async()=>{calls++;return new Response(sealGrowthBackup({schema:1,workspace:'ebenova-frontdesk',packs:{},funnelProduction:{identity:active}},{publicKey,scope:'staging',at:at.toISOString(),maxBytes:8*1024*1024}),{headers:{'x-growth-backup-contains-funnel':'true','x-growth-backup-ledger-id':active}})}
+ const first=await runGrowthBackup(s.env,{fetcher,now:()=>at});assert.equal(first.code,'BACKUP_VERIFIED')
+ active=publicId;Object.assign(s.env,{FUNNEL_BACKUP_NAMESPACE:'public-v1',FUNNEL_BACKUP_LEDGER_ID:publicId})
+ const second=await runGrowthBackup(s.env,{fetcher,now:()=>at});assert.equal(second.code,'BACKUP_VERIFIED');assert.equal(calls,2,'Old internal archive must not satisfy the public backup')
+ assert.equal(second.objectKey,'funnel-public-v1/daily/2026-12-03.growthb');assert.ok(s.objects.has(first.objectKey));assert.equal(s.objects.get(second.objectKey).metadata.funnelLedgerId,publicId)
+ assert.equal((await growthBackupHealth(new Request('https://backup.example.test/health'),s.env,{now:()=>at})).status,200)
+ s.env.FUNNEL_BACKUP_LEDGER_ID=randomUUID();assert.equal((await growthBackupHealth(new Request('https://backup.example.test/health'),s.env,{now:()=>at})).status,503)
+ assert.equal((await runGrowthBackup(s.env,{fetcher,now:()=>at})).code,'BACKUP_FAILED');assert.equal(calls,2)
+})
 test('funnel archive expiry survives capture disable and deletes only explicitly tagged expired telemetry archives',async()=>{
  const deleted=[],objects=[{key:'daily/2026-11-01.growthb',customMetadata:{}},{key:'daily/2026-11-02.growthb',customMetadata:{funnelProduction:'true',capturedAt:'2026-11-02T09:00:00Z',funnelRetentionUntil:'2026-11-09T09:00:00Z'}},{key:'daily/2026-12-03.growthb',customMetadata:{funnelProduction:'true',capturedAt:'2026-12-03T09:00:00Z',funnelRetentionUntil:'2026-12-10T09:00:00Z'}}],env={BACKUPS:{list:async()=>({objects,truncated:false}),delete:async key=>deleted.push(key)}};
  await expireFunnelArchives({...env,FUNNEL_BACKUP_MODE_ENABLED:'false'},at);assert.deepEqual(deleted,['daily/2026-11-02.growthb']);
