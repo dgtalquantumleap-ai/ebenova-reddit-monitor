@@ -4,6 +4,8 @@ The existing two-business staging subsystem now keeps exact command identities t
 
 No business-store schema, dependency, credential, source collector, Redis key or production entry point changes. Only synthetic test mailboxes are used. Real sign-in email and funnel alert email remain off; no provider mail is sent. Human approval required, publishing disabled, recurring outreach paused. Existing campaign packs/budgets remain separate.
 
+Hosted testing additionally found same-tab sign-in links were not consumed after hash-only navigation. The final revision listens for changed fragments, removes the token from browser history, and clears any previous workspace before showing the new sign-in. The child business middleware is also path scoped, preserving existing owner-route body limits and signed source parsing.
+
 ## Evidence
 
 Baseline supported Node22 suite: 1,270 passed, one existing skip. Revised staging suite: 1,274 passed, zero failures/cancellations, one existing skip. Focused business/auth suite: 23 passed. Actual staging entry-point rehearsal passed two independent synthetic sign-ins, cross-workspace denial, exact sample deduplication, unchanged original packs, signed encrypted backup download and separate CLI restore. Recovery retains exact drafts and ownership, with no restored sessions or tokens.

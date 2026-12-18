@@ -120,6 +120,16 @@ $('business-import').onclick=()=>action(async()=>{
 $('business-logout').onclick=()=>{if(!canLeave())return;return action(async()=>{await api('logout',{});clearSession();msg('Signed out. Saved drafts remain private to your business.');$('business-email').focus?.()})}
 // Warn before abandoning an edit; never persist private captions in browser storage.
 if(typeof window!=='undefined')window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}})
-// Remove one-time credentials from history before exchanging them.
-if(location.hash.startsWith('#token=')){const token=location.hash.slice(7);history.replaceState(null,'','/business');$('business-token').value=token;$('business-link').open=true;msg('Sign-in link loaded. Choose Finish sign-in to continue.')}
+// Email links can open in this already-loaded tab. Consume both initial and
+// changed fragments, removing the credential from history before exchange.
+function consumeSignInLink(){
+ if(!location.hash.startsWith('#token='))return
+ const token=location.hash.slice(7);history.replaceState(null,'','/business')
+ if(me||workspace)clearSession();else epoch++
+ $('business-link').open=true
+ if(!/^[a-f0-9]{64}$/.test(token))return msg('This sign-in link is invalid. Request a new link.')
+ $('business-token').value=token;msg('Sign-in link loaded. Choose Finish sign-in to continue.')
+}
+if(typeof window!=='undefined')window.addEventListener('hashchange',consumeSignInLink)
+consumeSignInLink()
 load().catch(e=>{if(!/session expired|session changed/.test(e.message))msg('Your workspace could not be opened. Sign in, or reload if you were already signed in.')})

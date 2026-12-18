@@ -158,14 +158,15 @@ async function businessUI(s,auth,{storage=new Map(),transport}={}){
  const vm=await import('node:vm'),{randomUUID}=await import('node:crypto'),nodes=new Map(),listeners={}
  const node=id=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,checked:false,disabled:false,children:[],focus(){this.focused=true},scrollIntoView(){},append(x){this.children.push(x)},replaceChildren(){this.children=[]}});return nodes.get(id)}
  const send=(path,options={})=>s.request(path,{cookie:auth.cookie,csrf:options.headers?.['x-csrf-token']||'',...(options.body?{body:JSON.parse(options.body)}:{})})
- const context={document:{getElementById:node,createElement:()=>({})},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},location:{hash:''},history:{replaceState(){}},crypto:{randomUUID},confirm:()=>true,window:{addEventListener:(name,fn)=>listeners[name]=fn},fetch:transport?((path,options)=>transport(path,options,send)):send}
+ const location={hash:''}
+ const context={document:{getElementById:node,createElement:()=>({})},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},location,history:{replaceState(_a,_b,path){location.hash='';location.path=path}},crypto:{randomUUID},confirm:()=>true,window:{addEventListener:(name,fn)=>listeners[name]=fn},fetch:transport?((path,options)=>transport(path,options,send)):send}
  // The script's bootstrap fetch is awaited by tracking all promises, without
  // timing assumptions or a simulated replacement for the actual UI handlers.
  const active=new Set(),original=context.fetch
  context.fetch=(...args)=>{const p=original(...args);active.add(p);p.then(()=>active.delete(p),()=>active.delete(p));return p}
  await vm.runInNewContext(await readFile(new URL('../public/business.js',import.meta.url),'utf8'),context)
  for(let n=0;n<15;n++){await Promise.allSettled([...active]);await new Promise(r=>setImmediate(r))}
- return {node,listeners}
+ return {node,listeners,location}
 }
 
 test('actual business UI retries lost create/edit acknowledgments without duplicate drafts or extra versions',async t=>{
@@ -215,4 +216,13 @@ test('double submit while a save is pending runs one command and restores usable
  const pending=ui.node('business-draft-form').onsubmit({preventDefault(){}})
  await ui.node('business-draft-form').onsubmit({preventDefault(){}});assert.equal(calls,1);assert.equal(ui.node('business-save').disabled,true)
  release();await pending;assert.equal(ui.node('business-save').disabled,false);assert.match(ui.node('business-message').textContent,/Draft saved/)
+})
+
+test('a sign-in link opened in the same tab is consumed without leaving old private workspace content visible',async t=>{
+ const s=await fixture(t),A=await s.login(a),w=await(await s.request('/api/business/workspaces',{...A,body:{requestId:'hash-workspace',name:'Fictional Previous Owner'}})).json()
+ await s.request('/api/business/workspaces/'+w.id+'/drafts',{...A,body:{requestId:'hash-draft',title:'Old private caption',body:'Do not show this to the next identity.',origin:'owner_note'}})
+ const ui=await businessUI(s,A);assert.equal(ui.node('business-draft-body').value,'Do not show this to the next identity.')
+ ui.location.hash='#token='+'e'.repeat(64);ui.listeners.hashchange()
+ assert.equal(ui.location.hash,'');assert.equal(ui.location.path,'/business');assert.equal(ui.node('business-token').value,'e'.repeat(64));assert.equal(ui.node('business-link').open,true)
+ assert.equal(ui.node('business-workspace').hidden,true);assert.equal(ui.node('business-draft-body').value,'');assert.match(ui.node('business-message').textContent,/Sign-in link loaded/)
 })
