@@ -153,3 +153,66 @@ test('browser sample code hands its exact caption to the business UI and saves o
  node('business-draft-body').value='Revised caption after review';node('business-draft-body').oninput();await node('business-draft-form').onsubmit({preventDefault(){}})
  assert.match(node('business-draft-status').textContent,/^draft/);assert.equal(node('business-draft-body').value,'Revised caption after review')
 })
+
+async function businessUI(s,auth,{storage=new Map(),transport}={}){
+ const vm=await import('node:vm'),{randomUUID}=await import('node:crypto'),nodes=new Map(),listeners={}
+ const node=id=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,checked:false,disabled:false,children:[],focus(){this.focused=true},scrollIntoView(){},append(x){this.children.push(x)},replaceChildren(){this.children=[]}});return nodes.get(id)}
+ const send=(path,options={})=>s.request(path,{cookie:auth.cookie,csrf:options.headers?.['x-csrf-token']||'',...(options.body?{body:JSON.parse(options.body)}:{})})
+ const context={document:{getElementById:node,createElement:()=>({})},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},location:{hash:''},history:{replaceState(){}},crypto:{randomUUID},confirm:()=>true,window:{addEventListener:(name,fn)=>listeners[name]=fn},fetch:transport?((path,options)=>transport(path,options,send)):send}
+ // The script's bootstrap fetch is awaited by tracking all promises, without
+ // timing assumptions or a simulated replacement for the actual UI handlers.
+ const active=new Set(),original=context.fetch
+ context.fetch=(...args)=>{const p=original(...args);active.add(p);p.then(()=>active.delete(p),()=>active.delete(p));return p}
+ await vm.runInNewContext(await readFile(new URL('../public/business.js',import.meta.url),'utf8'),context)
+ for(let n=0;n<15;n++){await Promise.allSettled([...active]);await new Promise(r=>setImmediate(r))}
+ return {node,listeners}
+}
+
+test('actual business UI retries lost create/edit acknowledgments without duplicate drafts or extra versions',async t=>{
+ const s=await fixture(t),A=await s.login(a)
+ const w=await(await s.request('/api/business/workspaces',{...A,body:{requestId:'retry-workspace',name:'Fictional Retry Salon'}})).json()
+ let lose=true
+ const ui=await businessUI(s,A,{transport:async(path,options,send)=>{const r=await send(path,options);if(options?.body&&path.includes('/drafts')&&lose){lose=false;await r.text();throw Error('Connection lost after commit')}return r}})
+ ui.node('business-draft-title').value='Retry-safe draft';ui.node('business-draft-body').value='Exact private first caption';ui.node('business-draft-body').oninput()
+ await ui.node('business-draft-form').onsubmit({preventDefault(){}})
+ assert.equal(ui.node('business-draft-body').value,'Exact private first caption')
+ await ui.node('business-draft-form').onsubmit({preventDefault(){}})
+ assert.match(ui.node('business-message').textContent,/Draft saved/)
+ let saved=await(await s.request('/api/business/workspaces/'+w.id,A)).json();assert.equal(saved.drafts.length,1);assert.equal(saved.drafts[0].version,1)
+ lose=true;ui.node('business-draft-body').value='Changed exact caption';ui.node('business-draft-body').oninput()
+ await ui.node('business-draft-form').onsubmit({preventDefault(){}});await ui.node('business-draft-form').onsubmit({preventDefault(){}})
+ saved=await(await s.request('/api/business/workspaces/'+w.id,A)).json();assert.equal(saved.drafts[0].version,2);assert.equal(saved.drafts[0].body,'Changed exact caption')
+})
+
+test('expired session clears private captions and owner details, and fresh sign-in reopens the saved draft',async t=>{
+ const s=await fixture(t),A=await s.login(a),w=await(await s.request('/api/business/workspaces',{...A,body:{requestId:'expiry-workspace',name:'Private Salon A'}})).json()
+ await s.request('/api/business/workspaces/'+w.id+'/drafts',{...A,body:{requestId:'expiry-caption',title:'Private title',body:'Private saved caption',origin:'owner_note'}})
+ const ui=await businessUI(s,A);assert.equal(ui.node('business-draft-body').value,'Private saved caption');assert.match(ui.node('business-count').textContent,/1 saved draft/)
+ ui.node('business-draft-body').value='Private unsaved change';ui.node('business-draft-body').oninput()
+ let warned=false;ui.listeners.beforeunload({preventDefault(){warned=true}});assert.equal(warned,true)
+ s.clock.at+=1800001;await ui.node('business-draft-form').onsubmit({preventDefault(){}})
+ assert.equal(ui.node('business-workspace').hidden,true);assert.equal(ui.node('business-login').hidden,false)
+ assert.equal(ui.node('business-draft-body').value,'');assert.equal(ui.node('business-owner').textContent,'');assert.equal(ui.node('business-drafts').children.length,0)
+ assert.match(ui.node('business-message').textContent,/session expired/)
+ const fresh=await businessUI(s,await s.login(a));assert.equal(fresh.node('business-draft-body').value,'Private saved caption')
+ const B=await businessUI(s,await s.login(b));assert.equal(B.node('business-workspace').hidden,true);assert.equal(B.node('business-draft-body').value,'')
+})
+
+test('blocked browser storage does not prevent acknowledged sample saving or duplicate prevention in the current tab',async t=>{
+ const s=await fixture(t),A=await s.login(a),w=await(await s.request('/api/business/workspaces',{...A,body:{requestId:'storage-workspace',name:'Fictional Storage Salon'}})).json()
+ const storage=new Map([['insights-sample-handoff-v1',JSON.stringify({name:'Sample salon',caption:'Exact fictional sample with blocked storage.'})]])
+ storage.set=()=>{throw Error('Storage blocked')}
+ const ui=await businessUI(s,A,{storage});ui.node('business-sample-ack').checked=true
+ await ui.node('business-import').onclick();await ui.node('business-import').onclick()
+ const saved=await(await s.request('/api/business/workspaces/'+w.id,A)).json();assert.equal(saved.drafts.length,1);assert.equal(saved.drafts[0].body,'Exact fictional sample with blocked storage.');assert.equal(ui.node('business-editor-heading').focused,true)
+})
+
+test('double submit while a save is pending runs one command and restores usable controls',async t=>{
+ const s=await fixture(t),A=await s.login(a);await s.request('/api/business/workspaces',{...A,body:{requestId:'pending-workspace',name:'Fictional Pending Salon'}})
+ let release,calls=0
+ const ui=await businessUI(s,A,{transport:async(path,options,send)=>{if(options?.body&&path.includes('/drafts')){calls++;await new Promise(r=>release=r)}return send(path,options)}})
+ ui.node('business-draft-title').value='Pending draft';ui.node('business-draft-body').value='Save just once.'
+ const pending=ui.node('business-draft-form').onsubmit({preventDefault(){}})
+ await ui.node('business-draft-form').onsubmit({preventDefault(){}});assert.equal(calls,1);assert.equal(ui.node('business-save').disabled,true)
+ release();await pending;assert.equal(ui.node('business-save').disabled,false);assert.match(ui.node('business-message').textContent,/Draft saved/)
+})
