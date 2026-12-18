@@ -37,6 +37,7 @@ import {
 import { loadEnv } from './lib/env.js'
 import { makeCorsMiddleware } from './lib/cors.js'
 import {createProductionGrowthGateway} from './lib/growth/production.js'
+import {registerGracefulShutdown} from './lib/growth/shutdown.js'
 import helmet from 'helmet'
 import {setupSourceCatalog} from './lib/setup-source-catalog.js'
 
@@ -2836,9 +2837,10 @@ async function notifyOperatorOfDeletion({ monitorId, monitorName, accountAlsoDel
 }
 
 // ── Start ─────────────────────────────────────────────────────────────────
-app.listen(PORT, () => {
+const httpServer=app.listen(PORT, () => {
   console.log(`[api] Ebenova Insights API listening on :${PORT}`)
   console.log(`[api] Redis: ${process.env.UPSTASH_REDIS_REST_URL ? 'configured' : '⚠️ UPSTASH_REDIS_REST_URL not set'}`)
 })
+registerGracefulShutdown({server:httpServer,closeState:()=>growthDesk.close?.()})
 
 export default app
