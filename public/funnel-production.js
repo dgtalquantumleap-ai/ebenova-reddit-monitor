@@ -10,6 +10,11 @@
   const panel=element('section'),heading=element('h3','Needs attention'),feedback=element('p'),refresh=element('button','Refresh signup status');
   panel.className='funnel-attention';panel.setAttribute('aria-label','Needs attention');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');refresh.type='button';
   panel.append(heading,feedback,refresh);root.append(panel);
+  if(state.attentionVerification){
+   const receipt=state.attentionVerification,text={waiting:'Waiting for the next signup event. Verification runs on arrival; no polling or email.',verified:'Signup completion verified in the recorded journey. Its matching attention issue is cleared.',linkage_limited:'An account was recorded, but earlier signup steps could not be linked. Full journey verification remains unproven.',expired:'The verification window has expired. Historical raw details are not retained beyond seven days.',recovery_limited:'Verification is limited after recovery; no success is claimed.',unavailable:'Signup verification is unavailable; this is not an all-clear.'};
+   panel.append(element('p',text[receipt.status]||text.unavailable));
+   if(receipt.observedAt)panel.append(element('p',`Signup observed: ${new Date(receipt.observedAt).toLocaleString()}. ${receipt.source==='canada'?'Canadian':'U.S.'} signup service. This verifies recorded telemetry, not payment or activation.`));
+  }
   const retry=()=>{refresh.disabled=false;refresh.textContent='Refresh signup status'};
   refresh.onclick=async()=>{
    const current=generation;refresh.disabled=true;refresh.textContent='Checking signup status…';feedback.textContent='Checking the latest recorded steps. No email will be sent.';

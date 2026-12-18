@@ -39,3 +39,9 @@ test('signup-start wording describes first form input, never claims a submitted 
  const ui=fixture();ui.load({...state,attention:{...state.attention,items:[{...state.attention.items[0],status:'possibly_left',lastStep:'signup_started'}]}})
  assert.match(ui.text(),/Started filling signup form/);assert.doesNotMatch(ui.text(),/form submitted/);assert.match(ui.text(),/device’s time zone/)
 })
+
+test('event verification receipt distinguishes linked completion, gaps and waiting without requests',()=>{
+ const ui=fixture();ui.load({...state,attentionVerification:{status:'waiting'}});assert.match(ui.text(),/Verification runs on arrival; no polling or email/)
+ ui.load({...state,attentionVerification:{status:'verified',source:'canada',observedAt:'2026-12-18T10:00:00Z'}});assert.match(ui.text(),/Signup completion verified/);assert.match(ui.text(),/not payment or activation/)
+ ui.load({...state,attentionVerification:{status:'linkage_limited'}});assert.match(ui.text(),/Full journey verification remains unproven/);assert.doesNotMatch(ui.text(),/Signup completion verified/)
+})
