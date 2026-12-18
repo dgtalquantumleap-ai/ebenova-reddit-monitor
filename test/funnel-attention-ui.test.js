@@ -35,3 +35,7 @@ test('untrusted-looking values render as text, and mobile styles preserve readab
  const ui=fixture();ui.load({...state,attention:{...state.attention,items:[{...state.attention.items[0],code:'<img src=x onerror=alert(1)>'}]}});assert.match(ui.text(),/<img src=x onerror=alert\(1\)>/);assert.ok(!ui.all.some(x=>x.tag==='img'))
  const css=await readFile(new URL('../public/growth-usability.css',import.meta.url),'utf8');assert.match(css,/\.funnel-attention button\{min-height:44px/);assert.match(css,/\.attention-item\{padding:16px/)
 })
+test('signup-start wording describes first form input, never claims a submitted form',()=>{
+ const ui=fixture();ui.load({...state,attention:{...state.attention,items:[{...state.attention.items[0],status:'possibly_left',lastStep:'signup_started'}]}})
+ assert.match(ui.text(),/Started filling signup form/);assert.doesNotMatch(ui.text(),/form submitted/);assert.match(ui.text(),/device’s time zone/)
+})

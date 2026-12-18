@@ -46,3 +46,11 @@ test('owner attention survives restart, defaults off, never sends mail and reads
  await assert.rejects(f.readOwnerState({...actor,workspace:'other'}));await f.close()
  const restarted=await createProductionFunnel({...options,env});t.after(()=>restarted.close());assert.equal((await restarted.readOwnerState(actor)).attention.total,1);assert.equal(sends,0)
 })
+test('malformed retained telemetry reports unavailable without exposing the body or hiding aggregate observations',async t=>{
+ const {DatabaseSync}=await import('node:sqlite'),{createProductionFunnel,provisionFunnelStorage}=await import('../lib/growth/funnel-production.js')
+ const directory=await mkdtemp(join(tmpdir(),'attention-corrupt-')),env={GROWTH_FUNNEL_PRODUCTION_SCOPE:'all',GROWTH_FUNNEL_PRODUCTION_INGEST_ENABLED:'true',GROWTH_FUNNEL_ATTENTION_ENABLED:'true',GROWTH_FUNNEL_PRODUCTION_EMAIL_ENABLED:'false',GROWTH_FUNNEL_PRODUCTION_WEBSITE_SECRET:'a'.repeat(64),GROWTH_FUNNEL_PRODUCTION_CANADA_SECRET:'b'.repeat(64),GROWTH_FUNNEL_PRODUCTION_US_SECRET:'c'.repeat(64)}
+ await provisionFunnelStorage(directory);const f=await createProductionFunnel({directory,env,now:()=>now});await f.accept('canada',row('canada','validation_failed').event);await f.close()
+ const db=new DatabaseSync(join(directory,'ledger.sqlite'));db.prepare('UPDATE events SET body=?').run('private-input@example.test');db.close()
+ const reopened=await createProductionFunnel({directory,env,now:()=>now});t.after(()=>reopened.close());const state=await reopened.readOwnerState(actor)
+ assert.equal(state.attention.status,'unavailable');assert.equal(state.attention.total,null);assert.equal(state.types.validation_failed,1);assert.equal(state.emailDispatchEnabled,false);assert.ok(!JSON.stringify(state).includes('private-input'))
+})

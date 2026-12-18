@@ -3,7 +3,7 @@
  const prefix='#stop-funnel-alerts=';
  if(location.hash.startsWith(prefix)){const v=location.hash.slice(prefix.length);if(/^[a-f0-9]{64}$/.test(v))stop=v;history.replaceState(null,'',location.pathname+location.search)}
  const element=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
- const names={signup_clicked:'Signup link clicked',signup_started:'Signup form submitted',validation_failed:'Form validation failed',signup_created:'Account created'};
+ const names={signup_clicked:'Signup link clicked',signup_started:'Started filling signup form',validation_failed:'Form validation failed',signup_created:'Account created'};
  const sources={website:'Website · signup destination not observed',canada:'Canadian signup service',us:'U.S. signup service'};
  function renderAttention(state){
   const view=state.attention;if(!view)return;
@@ -26,7 +26,7 @@
    feedback.textContent=view.status==='recovery_limited'?'History is limited after recovery. Backups deliberately omit raw journey details; restored history cannot show who stopped. New observations and an operator recovery review are needed.':'Signup details are unavailable. This is not an all-clear. Refresh or ask Ebenova to check tracking health.';return
   }
   feedback.textContent=view.total?`${view.total} signup ${view.total===1?'journey needs':'journeys need'} review. ${view.inProgress} more recently active; not yet flagged as incomplete.`:`No signup issues observed in the available history. ${view.inProgress} recently active; not yet flagged as incomplete.`;
-  panel.append(element('p',`Last checked: ${new Date(view.generatedAt).toLocaleString()}. Based on up to ${view.windowDays} days of consented observations. Refresh to check again.`));
+  panel.append(element('p',`Last checked: ${new Date(view.generatedAt).toLocaleString()}. Times use your device’s time zone. Based on up to ${view.windowDays} days of consented observations. Refresh to check again.`));
   const list=element('ol');list.className='attention-list';
   for(const item of view.items){
    const card=element('li'),title=element('h4',item.status==='validation_failed'?'Validation failure observed':'Possibly left signup');

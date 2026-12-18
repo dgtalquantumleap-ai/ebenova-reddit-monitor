@@ -1,5 +1,7 @@
 # Needs attention — local staging handover
 
+Historical local-staging record. The production approval candidate and current limits are documented in `ATTENTION-PRODUCTION-APPROVAL.md`. Hosted synthetic desktop/mobile acceptance is recorded separately; it did not connect the real production ledger.
+
 ## Status and scope
 
 Built on deployed Insights baseline `836fcc7` in branch `staging/signup-needs-attention-20261218`. This is a local staging candidate, not a hosted staging or production deployment. Existing hosted staging has a separate stack of business/signup experiments; it was not overwritten by this production-baseline feature branch. No service configuration, credential, customer, booking, draft or demo routing was changed.
@@ -8,7 +10,7 @@ Email dispatch remains off, human approval required, publishing disabled and rec
 
 ## What appears
 
-In Growth Desk, under Website and signup observations, Needs attention shows confirmed form validation failures immediately and signup clicks/submissions without a matching account creation after 30 minutes. It reports a pseudonymous journey code, the signup service, last recorded step and time, observed/missing steps and a manual review suggestion. Matching account creation resolves an item even if events arrived out of order. An ordinary website visit is not an issue.
+In Growth Desk, under Website and signup observations, Needs attention shows confirmed form validation failures immediately and signup clicks/first form input without a matching account creation after 30 minutes. It reports a pseudonymous journey code, the signup service, last recorded step and time, observed/missing steps and a manual review suggestion. Matching account creation resolves an item even if events arrived out of order. An ordinary website visit is not an issue.
 
 It does not identify a person or expose contact details, form values, raw identifiers, error payloads, provider responses or credentials. Only a generic validation category is available from the present source. Canada/U.S. service labels are not a claim about business location. Missing handoff links, device changes, consent refusal and late delivery limit interpretation. Possibly left signup is an observation, not proven abandonment. Checkout, payment and activation are outside this panel.
 
