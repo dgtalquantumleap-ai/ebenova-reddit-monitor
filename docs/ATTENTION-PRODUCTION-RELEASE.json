@@ -1,0 +1,43 @@
+{
+  "approvalPending": true,
+  "productionChanged": false,
+  "baseCommit": "836fcc7d4f1f61215b3f015d8098ee493e1ef234",
+  "branch": "prep/production-signup-attention-20261218",
+  "hashNormalization": "UTF-8 LF, matching Git checkout on Railway",
+  "runtimeFiles": {
+    "lib/growth/funnel-attention.js": "1ae662de256aff37c13e79c9213099f81a290ef370e6303616c15a529f1b3253",
+    "lib/growth/funnel-production-store.js": "3ca5e60efb3e5442ae57559169cdcc124f50fb89eecafa0400b852eacc7649c3",
+    "lib/growth/funnel-production.js": "41067f6166dd8385fa9cb2a0df1b6c94896e5bd8b9beddb3c428eb9265021b9a",
+    "public/funnel-production.js": "5a8823f4e63862d1476e19db2393158054a9c6bb0e6c363eaa922228c6b3acb8",
+    "public/growth-usability.css": "27a5a28534c379b0904e73770b89d3a0fdcca0c18489d3dffbe408549c0a4aed"
+  },
+  "projectId": "5eab8f20-ce40-439e-86a3-2148c9e27b73",
+  "environmentId": "066ca1a3-c2ba-422a-9ee6-a8b49fe3a256",
+  "serviceId": "3a546efd-e63b-427b-93ca-2a9b9d01b72b",
+  "closedDeployFlags": {
+    "GROWTH_FUNNEL_ATTENTION_ENABLED": "false",
+    "GROWTH_FUNNEL_PRODUCTION_EMAIL_ENABLED": "false"
+  },
+  "afterPassingChecks": {
+    "GROWTH_FUNNEL_ATTENTION_ENABLED": "true"
+  },
+  "preserve": {
+    "GROWTH_FUNNEL_PRODUCTION_INGEST_ENABLED": "true",
+    "GROWTH_FUNNEL_PRODUCTION_SCOPE": "all",
+    "volumeId": "689f24fe-eead-4234-b7ea-449a15894b55",
+    "humanApprovalRequired": true,
+    "publishingEnabled": false,
+    "outreachPaused": true
+  },
+  "excluded": [
+    "website deployment",
+    "Canadian Front Desk deployment",
+    "U.S. Front Desk deployment",
+    "staging facade and scenario endpoints",
+    "new dependencies",
+    "schema migration",
+    "source-key changes",
+    "email sends",
+    "customer actions"
+  ]
+}
