@@ -27,7 +27,7 @@ test('production defaults closed without provisioning business data or changing 
 
 test('explicit closed production workspace has email off and no synthetic enrollment or mailbox',async t=>{
  const g=await gateway(t,{...baseEnv,GROWTH_BUSINESS_WORKSPACES_ENABLED:'true',GROWTH_BUSINESS_AUTH_EMAIL_ENABLED:'false'})
- const html=await(await g.get('/business')).text();assert.match(html,/Business sign-in is not open yet/);assert.match(html,/id="business-request-link" disabled/);assert.doesNotMatch(html,/protected operator test mailbox/)
+ const html=await(await g.get('/business')).text();assert.match(html,/Business sign-in is not open yet/);assert.match(html,/id="business-request-link" disabled/);assert.doesNotMatch(html,/protected operator test mailbox|href="\/site-preview"/)
  assert.equal((await g.post('/api/business/auth/start',{email:'owner-a@example.invalid'})).status,503)
  assert.equal((await g.get('/api/business/me')).status,401)
  // The business parser's 8KiB cap must not intercept existing owner routes.
